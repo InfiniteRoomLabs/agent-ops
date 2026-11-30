@@ -1,6 +1,6 @@
 ---
 description: Use to turn one pre-digested chunk of a repository's history into candidate beads issues during an irl-beads backfill. Reads exactly one chunk file and appends JSON lines; give it the chunk path, the candidates path and the issue prefix, nothing else.
-model: sonnet
+model: opus
 tools: Read, Bash, Grep
 color: cyan
 tags:

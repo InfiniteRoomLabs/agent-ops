@@ -25,7 +25,7 @@ agents:
       model: sonnet
     - name: beads-backfill-analyst
       description: "Use to turn one pre-digested chunk of a repository's history into candidate beads issues during an irl-beads backfill."
-      model: sonnet
+      model: opus
     - name: cicd-engineer
       description: "Use when you need GitHub Actions workflows, build pipelines, deployment automation, or CI/CD infrastructure."
       model: sonnet
