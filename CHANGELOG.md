@@ -5,6 +5,13 @@ All notable changes to the agent-ops marketplace will be documented in this file
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [agency-1.31.1] - 2026-11-30
+
+### Fixed
+- **`scripts/irl_beads.py init` installs bd's own Claude Code hook.** 1.31.0 skipped bd's integration entirely, so `bd` printed "Install the beads plugin ... or run 'bd setup claude'" on every command, `bd setup claude --check` reported no hooks, and a session without the agency plugin got no beads context at start. `init` now adds `bd prime --hook-json` as a `SessionStart` hook in the project's `.claude/settings.json` (merged into what is there; a file that is not a JSON object is left alone and reported) and writes a short `.beads/PRIME.md`, which `bd prime` prints instead of its default text: about 860 bytes per session start instead of about 5,800. Both files are staged with the rest; where git ignores `.claude/settings.json` the hook is written for that clone only and the report says so. Rerun `/initialize-project-in-irl-beads` in a project set up with 1.31.0 to pick this up.
+- The plugin's own `SessionStart` line now prints nothing in a project that primes itself this way, except the warning that the machine has no password yet.
+- The managed `CLAUDE.md`/`AGENTS.md` block and the `irl-beads` skill point at `bd prime --export` for the full command reference, since `bd prime` now prints the short text.
+
 ## [agency-1.31.0] - 2026-11-30
 
 ### Added

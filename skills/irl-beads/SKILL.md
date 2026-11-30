@@ -25,7 +25,7 @@ Issues live in a Dolt sql-server on the homelab, one database per project, reach
 
 ## Working with issues
 
-`bd ready` (what to do next), `bd show <id>`, `bd update <id> --claim`, `bd close <id> --reason "..."`, `bd create --title "..." --description "..." --type task|bug|feature -p 0-4`, `bd dep add <issue> <depends-on>`, `bd search <text>`. `bd prime` prints the full reference; load it only when one of those is not enough.
+`bd ready` (what to do next), `bd show <id>`, `bd update <id> --claim`, `bd close <id> --reason "..."`, `bd create --title "..." --description "..." --type task|bug|feature -p 0-4`, `bd dep add <issue> <depends-on>`, `bd search <text>`. `bd prime --export` prints the full reference; load it only when one of those is not enough.
 
 ## Rules the hooks enforce
 

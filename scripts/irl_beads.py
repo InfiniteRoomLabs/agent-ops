@@ -246,10 +246,34 @@ def doc_block(prefix: str, database: str) -> str:
 
 Work items live in beads, in database `{database}` on the IRL homelab Dolt service (tailnet only). Issue ids look like `{prefix}-a1b2`.
 
-- Find work `bd ready`; read `bd show <id>`; start `bd update <id> --claim`; finish `bd close <id> --reason "..."`; new `bd create --title "..." --description "..." --type task|bug|feature -p 0-4`. Full reference: `bd prime`.
+- Find work `bd ready`; read `bd show <id>`; start `bd update <id> --claim`; finish `bd close <id> --reason "..."`; new `bd create --title "..." --description "..." --type task|bug|feature -p 0-4`. Full reference: `bd prime --export`.
 - **The issue database is private and this repository may be public.** Never add a Dolt remote or `sync.remote`, never run `bd dolt push`, never enable or commit a JSONL export.
 - `bd` says access denied or cannot connect: the machine needs the tailnet and the password. Run `/initialize-project-in-irl-beads` (it repairs both) or see the `irl-beads` skill.
 - Never `bd edit` (it opens an editor and hangs an agent); use `bd update <id> --title/--description/--notes`."""
+
+
+PRIME_HOOK = "bd prime --hook-json"
+
+
+def prime_text(prefix: str, database: str) -> str:
+    """What `bd prime` prints at session start, instead of its 6 KB default."""
+    return doc_block(prefix, database).replace("## Task tracking: beads (`bd`)", "# beads (`bd`) in this project", 1) + "\n"
+
+
+def merge_settings(text: str) -> str | None:
+    """Add bd's SessionStart hook to a Claude Code settings document. Returns
+    the new text, or None when it is already there. Raises ValueError when the
+    document is not a JSON object (the file is then left alone)."""
+    data = json.loads(text) if text.strip() else {}
+    if not isinstance(data, dict) or not isinstance(data.get("hooks", {}), dict):
+        raise ValueError("settings.json is not a JSON object")
+    start = data.setdefault("hooks", {}).setdefault("SessionStart", [])
+    if not isinstance(start, list):
+        raise ValueError("hooks.SessionStart is not a list")
+    if "bd prime" in json.dumps(start):
+        return None
+    start.append({"matcher": "", "hooks": [{"type": "command", "command": PRIME_HOOK}]})
+    return json.dumps(data, indent=2) + "\n"
 
 
 def merge_gitignore(text: str) -> str:
@@ -727,8 +751,25 @@ def cmd_init(args: argparse.Namespace, runner: Runner = run) -> Report:
     for doc in docs:
         old = doc.read_text(encoding="utf-8") if doc.is_file() else ""
         write(doc, upsert_marked(old, doc_block(stored_prefix, database)))
+    # bd's own Claude Code integration: its SessionStart hook, fed by a short
+    # PRIME.md. Without the hook bd considers itself not set up and says so on
+    # every command, and sessions without the agency plugin get no context.
+    write(beads / "PRIME.md", prime_text(stored_prefix, database))
     tracked = [".beads/.gitignore", ".beads/README.md", ".beads/config.yaml", ".beads/metadata.json",
-               ".gitignore", *[d.name for d in docs]]
+               ".beads/PRIME.md", ".gitignore", *[d.name for d in docs]]
+    settings = root / ".claude" / "settings.json"
+    try:
+        merged = merge_settings(settings.read_text(encoding="utf-8") if settings.is_file() else "")
+        if merged is not None:
+            settings.parent.mkdir(exist_ok=True)
+            write(settings, merged)
+        if runner(["git", "check-ignore", "-q", ".claude/settings.json"], cwd=root).rc == 0:
+            rep.add("session-hook", "installed in .claude/settings.json (ignored by git here, so this clone only)")
+        else:
+            tracked.append(".claude/settings.json")
+            rep.add("session-hook", "installed" if merged is not None else "present")
+    except (ValueError, OSError) as exc:
+        rep.add("session-hook", f"NOT installed ({exc}); add `{PRIME_HOOK}` as a SessionStart hook by hand")
     tracked = [t for t in tracked if (root / t).is_file()]
     staged = runner(["git", "add", "--", *tracked], cwd=root)
     if staged.rc == 0:
@@ -817,13 +858,15 @@ def read_payload() -> dict:
 def session_start_text(root: Path | None, has_password: bool) -> str:
     if root is None:
         return ""
-    lines = ["[irl-beads] Issues for this project are in beads on the tailnet-only IRL Dolt service. "
-             "The database is private: never `bd dolt push`, add a Dolt remote, or export JSONL into the repo."]
     settings = root / ".claude" / "settings.json"
     primed = settings.is_file() and "bd prime" in settings.read_text(encoding="utf-8", errors="replace")
+    # A project whose own hook prints its PRIME.md has already said all of this.
+    lines = [] if primed and (root / ".beads" / "PRIME.md").is_file() else [
+        "[irl-beads] Issues for this project are in beads on the tailnet-only IRL Dolt service. "
+        "The database is private: never `bd dolt push`, add a Dolt remote, or export JSONL into the repo."]
     if not primed:
         lines.append("Use `bd ready`, `bd show <id>`, `bd update <id> --claim`, `bd close <id>`, `bd create`; "
-                     "`bd prime` prints the full reference when you need it.")
+                     "`bd prime --export` prints the full reference when you need it.")
     if not has_password:
         lines.append("bd has no password on this machine yet: run /initialize-project-in-irl-beads to repair it.")
     return "\n".join(lines)

@@ -195,6 +195,7 @@ class FakeBd:
         self.root, self.calls = root, []
         self.existing_issues, self.stored_prefix = existing_issues, stored_prefix
         self.head, self.remotes = "aaa", ["origin"]
+        self.settings_ignored = False
 
     def __call__(self, cmd, cwd=None, env=None, timeout=120) -> ib.Result:  # noqa: ANN001
         self.calls.append(list(cmd))
@@ -233,6 +234,8 @@ class FakeBd:
             return ib.Result(0, f"COUNT(*)\n{self.existing_issues}\n")
         if c.startswith("git ls-remote"):
             return ib.Result(0, "")
+        if c.startswith("git check-ignore"):
+            return ib.Result(0 if self.settings_ignored else 1)
         return ib.Result(0)
 
 
@@ -556,3 +559,49 @@ class TestGuardFourthRound:
     def test_quoted_mentions_stay_allowed(self) -> None:
         assert _g('git commit -m "bd: block dolt push"', True) == (True, "")
         assert _g("bd --new-flag value create --title edit", True) == (True, "")
+
+
+class TestPrimeHook:
+    def test_merge_settings_adds_once_and_keeps_the_rest(self) -> None:
+        first = ib.merge_settings('{"permissions": {"allow": ["Bash(ls:*)"]}, "hooks": {"PreToolUse": []}}')
+        assert first is not None
+        data = json.loads(first)
+        assert data["permissions"] == {"allow": ["Bash(ls:*)"]} and data["hooks"]["PreToolUse"] == []
+        assert data["hooks"]["SessionStart"][0]["hooks"][0]["command"] == ib.PRIME_HOOK
+        assert ib.merge_settings(first) is None
+        assert json.loads(ib.merge_settings("") or "")["hooks"]["SessionStart"]
+
+    @pytest.mark.parametrize("text", ["[1, 2]", '{"hooks": []}', '{"hooks": {"SessionStart": {}}}'])
+    def test_merge_settings_refuses_shapes_it_does_not_understand(self, text: str) -> None:
+        with pytest.raises(ValueError):
+            ib.merge_settings(text)
+
+    def test_init_installs_the_hook_and_a_short_prime(self, project: Path) -> None:
+        fake = FakeBd(project)
+        rep = ib.cmd_init(_args(), fake)
+        settings = json.loads((project / ".claude/settings.json").read_text(encoding="utf-8"))
+        assert ib.PRIME_HOOK in json.dumps(settings)
+        prime = (project / ".beads/PRIME.md").read_text(encoding="utf-8")
+        assert prime.isascii() and len(prime) < 1500 and "bd dolt push" in prime
+        add = next(c for c in fake.calls if c[:2] == ["git", "add"])
+        assert ".claude/settings.json" in add and ".beads/PRIME.md" in add
+        assert "session-hook: installed" in rep.render()
+
+    def test_broken_settings_are_left_alone(self, project: Path) -> None:
+        (project / ".claude").mkdir()
+        (project / ".claude/settings.json").write_text("{not json", encoding="utf-8")
+        rep = ib.cmd_init(_args(), FakeBd(project))
+        assert (project / ".claude/settings.json").read_text(encoding="utf-8") == "{not json"
+        assert "session-hook: NOT installed" in rep.render() and rep.rc == 0
+
+    def test_ignored_settings_are_written_but_not_staged(self, project: Path) -> None:
+        fake = FakeBd(project)
+        fake.settings_ignored = True
+        ib.cmd_init(_args(), fake)
+        add = next(c for c in fake.calls if c[:2] == ["git", "add"])
+        assert ".claude/settings.json" not in add and (project / ".claude/settings.json").is_file()
+
+    def test_plugin_line_is_silent_when_the_project_primes_itself(self, project: Path) -> None:
+        ib.cmd_init(_args(), FakeBd(project))
+        assert ib.session_start_text(project, True) == ""
+        assert "no password" in ib.session_start_text(project, False)
