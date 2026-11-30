@@ -278,6 +278,7 @@ FALLBACK_RE = re.compile(r"\bbd(?:\.exe)?\b[^|;&\n]*\b(dolt\s+push|dolt\s+remote
 def simple_commands(command: str) -> list[list[str]] | None:
     """The command as the shell will see it: one word list per simple command,
     quotes removed. None when it cannot be tokenized."""
+    command = command.replace("\\\r\n", "").replace("\\\n", "")  # a continued line is one command
     lexer = shlex.shlex(command.replace("\n", " ; ").replace("`", " ; ").replace("$(", " ; "),
                         posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
@@ -307,28 +308,47 @@ def to_path(raw: str, base: Path | None) -> Path | None:
     return base / path if base is not None else None
 
 
-def bd_words(words: list[str]) -> tuple[list[str], list[str]] | None:
-    """(subcommand words, all arguments) when this simple command runs bd."""
-    i = 0
-    while i < len(words):
-        word = words[i]
-        name = re.sub(r"\.(exe|cmd|bat)$", "", re.split(r"[\\/]", word)[-1].lower())
-        if re.match(r"^\w+=", word) or name in WRAPPERS or word.startswith("-") or word.replace(".", "").isdigit():
-            i += 1
-            continue
-        if name != "bd":
-            return None
-        args = words[i + 1:]
-        sub, skip = [], False
-        for arg in args:
-            if skip:
-                skip = False
-            elif arg in VALUE_FLAGS:
-                skip = True
-            elif not arg.startswith("-"):
-                sub.append(arg)
-        return sub, args
-    return None
+KEYWORDS = {"if", "then", "elif", "else", "do", "while", "until", "time", "!", "{", "}", "function"}
+SUBCOMMANDS = {
+    "create", "update", "close", "show", "list", "ready", "dep", "search", "config", "dolt", "sql", "import",
+    "init", "prime", "stats", "doctor", "remember", "memories", "label", "comment", "reopen", "defer", "blocked",
+    "history", "lint", "stale", "orphans", "human", "formula", "mol", "setup", "supersede", "unclaim",
+    "preflight", "quickstart", "version", "help", "export", "edit",
+}
+
+
+def program(word: str) -> str:
+    return re.sub(r"\.(exe|cmd|bat)$", "", re.split(r"[\\/]", word)[-1].lower())
+
+
+def bd_words(words: list[str]) -> tuple[list[str], list[str], bool] | None:
+    """(subcommand words, all arguments, certain) when this simple command runs
+    bd, or may. `certain` is False when something unrecognised sits in front of
+    the bd word (a redirection, an unknown wrapper): the caller then judges the
+    text conservatively instead of trusting positions."""
+    where = next((n for n, w in enumerate(words) if program(w) == "bd"), None)
+    if where is None:
+        return None
+    certain = all(re.match(r"^\w+=", w) or program(w) in WRAPPERS or w in KEYWORDS or w.startswith("-")
+                  or w.replace(".", "").isdigit() for w in words[:where])
+    args = words[where + 1:]
+    sub_words, skip = [], False
+    for arg in args:
+        if skip:
+            skip = False
+        elif arg in VALUE_FLAGS:
+            skip = True
+        elif not arg.startswith("-"):
+            sub_words.append(arg)
+    return sub_words, args, certain
+
+
+def contains(words: list[str], seq: tuple[str, ...]) -> int:
+    """Index just past the first place `seq` appears in `words`, or 0."""
+    for n in range(len(words) - len(seq) + 1):
+        if tuple(words[n:n + len(seq)]) == seq:
+            return n + len(seq)
+    return 0
 
 
 def flag_values(args: list[str], names: tuple[str, ...]) -> list[str]:
@@ -354,47 +374,71 @@ def evaluate_guard(command: str, cwd: Path,
     if commands is None:  # unbalanced quotes: judge the raw text, conservatively
         m = FALLBACK_RE.search(command.replace('"', "").replace("'", ""))
         return (False, f"this command could not be parsed and mentions `bd {m.group(1)}`.{HINT}") if m else (True, "")
+    # Every directory bd might run in: the session's and each cd/pushd target.
+    # A cd inside a subshell or after `||` may not take effect, so earlier
+    # directories stay candidates; one the shell alone can resolve makes the
+    # answer unknown, and unknown is treated as a project.
     here: Path | None = cwd
+    dirs: list[Path] = [cwd]
+    unknown = False
     for words in commands:
         if words[0] in ("cd", "pushd", "Set-Location", "sl"):
             target = next((w for w in words[1:] if not w.startswith("-")), "")
             here = to_path(target, here) if target else here
+            if here is None:
+                unknown = True
+            else:
+                dirs.append(here)
             continue
         found = bd_words(words)
         if found is None:
             continue
-        sub, args = found
-        if sub[:1] == ["edit"]:
+        sub, args, certain = found
+        # A value-taking flag this guard does not know shifts the subcommand by
+        # one word, so `edit` and `export` are also looked for in second place.
+        lead = sub[:1] if sub[:1] and sub[0] in SUBCOMMANDS else sub[:2]
+        if "edit" in lead and (sub[:1] == ["edit"] or sub[0] not in SUBCOMMANDS):
             return False, EDIT_REASON
-        base = here
-        dirs = flag_values(args, ("-C", "--directory"))
-        if dirs:
-            base = to_path(dirs[-1], here)
-        if base is not None and in_project(base) is None:
-            continue  # known directory, not a project on the IRL service
-        if sub[:2] == ["dolt", "push"]:
+        bases, base_unknown = list(dirs), unknown
+        for raw in flag_values(args, ("-C", "--directory")):
+            named = to_path(raw, here)
+            if named is None:
+                base_unknown = True
+            else:
+                bases.append(named)
+        if not base_unknown and all(in_project(d) is None for d in bases):
+            continue  # every directory it could run in is known and none is a project
+        if not certain:
+            m = FALLBACK_RE.search(" ".join(words))
+            if m:
+                return False, f"this command may run `bd {m.group(1)}`.{HINT}"
+            continue
+        if contains(sub, ("dolt", "push")):
             return False, f"{PUSH_REASON}.{HINT}"
-        if sub[:3] == ["dolt", "remote", "add"]:
+        if contains(sub, ("dolt", "remote", "add")):
             return False, f"{REMOTE_REASON}.{HINT}"
-        if sub[:2] == ["config", "set"]:
-            rest = " ".join(sub[2:]).lower()
+        at = contains(sub, ("config", "set"))
+        if at:
+            rest = " ".join(sub[at:]).lower()
             if rest.startswith("sync.remote"):
                 return False, f"{SYNC_REASON}.{HINT}"
             if re.match(r"export\.auto[ =]+(true|1|yes|on)\b", rest):
                 return False, f"{AUTO_REASON}.{HINT}"
-        if sub[:1] == ["export"]:
+        if "export" in lead and (sub[:1] == ["export"] or sub[0] not in SUBCOMMANDS):
             outputs = flag_values(args, ("-o", "--output"))
-            target = to_path(outputs[0], base) if len(outputs) == 1 else None
-            if target is None:
+            if len(outputs) != 1 or (base_unknown and not Path(outputs[0]).expanduser().is_absolute()):
                 return False, f"{EXPORT_REASON}.{HINT}"
-            try:
-                resolved = target.resolve()
-                root = in_project(resolved.parent)
-                inside = root is not None and (resolved == root.resolve() or root.resolve() in resolved.parents)
-            except OSError:
-                inside = True
-            if inside:
-                return False, f"{EXPORT_REASON}.{HINT}"
+            for base in bases:
+                target = to_path(outputs[0], base)
+                try:
+                    resolved = target.resolve() if target is not None else None
+                    root = in_project(resolved.parent) if resolved is not None else None
+                    inside = resolved is None or (
+                        root is not None and (resolved == root.resolve() or root.resolve() in resolved.parents))
+                except OSError:
+                    inside = True
+                if inside:
+                    return False, f"{EXPORT_REASON}.{HINT}"
     return True, ""
 
 

@@ -494,3 +494,40 @@ class TestGuardSeesWhatTheShellRuns:
     def test_unparseable_command_is_judged_on_its_text(self) -> None:
         assert not _g("bd dolt push 'unterminated", True)[0]
         assert _g("echo 'unterminated abduct", True)[0]
+
+
+class TestGuardFailsClosed:
+    @pytest.mark.parametrize("command", [
+        "bd dolt \\\npush",
+        "bd --some-new-flag value dolt push",
+        "bd --some-new-flag value edit abc-1",
+        "bd --some-new-flag value export",
+        "if true; then bd dolt push; fi",
+        "! bd dolt push",
+        "{ bd dolt push; }",
+        "2>/dev/null bd dolt push",
+        "somewrapper bd dolt push",
+    ])
+    def test_blocked(self, command: str) -> None:
+        assert not _g(command, True)[0]
+
+    @pytest.mark.parametrize("command", [
+        "bd create --title edit --description x",
+        "bd update abc-1 --notes export",
+        "grep bd notes.txt",
+        "if true; then bd ready; fi",
+    ])
+    def test_still_allowed(self, command: str) -> None:
+        assert _g(command, True) == (True, "")
+
+    def test_a_cd_that_may_not_take_effect_does_not_clear_the_project(self, tmp_path: Path) -> None:
+        project = tmp_path / "proj"
+        project.mkdir()
+
+        def in_project(d: Path) -> Path | None:
+            return project if d.resolve() == project.resolve() else None
+
+        for command in ("(cd /tmp) && bd dolt push", "cd /nonexistent || true; bd dolt push",
+                        "cd /tmp & bd dolt push", "pushd /tmp; popd; bd dolt push"):
+            assert not ib.evaluate_guard(command, project, in_project)[0], command
+        assert ib.evaluate_guard("cd /tmp && bd dolt push", tmp_path, in_project)[0]
