@@ -27,7 +27,7 @@ agents/                            # 156+ agent definitions organized by divisio
   spatial-computing/               # XR, visionOS, Metal, immersive specialists
   game-development/                # Unity, Unreal, Godot, Roblox, narrative design
   specialized/                     # Cross-cutting: compliance, blockchain, data, MCP
-skills/                            # 28 user-invocable workflows
+skills/                            # 34 user-invocable workflows
   nexus/                           # Full multi-agent orchestration (replaces devops-team)
   nexus-sprint/                    # 2-6 week feature/MVP builds
   nexus-micro/                     # 1-5 day tasks with pre-built runbooks
@@ -39,6 +39,7 @@ skills/                            # 28 user-invocable workflows
   release-prep/                    # Release cycle management
   dep-audit/                       # Dependency auditing
   market-scan/                     # Market research
+  irl-beads/                       # beads (bd) on the homelab Dolt service: setup, repair, backfill
   web-ui-automation-survey/        # Read-only live-app survey -> automation report
   web-ui-automation-components/    # Survey report -> typed Puppeteer components
   architecture/ code-review/ debug/ deploy-checklist/ documentation/
@@ -46,16 +47,19 @@ skills/                            # 28 user-invocable workflows
                                    # Engineering pack (vendored from Anthropic's
                                    # `engineering` Cowork plugin v1.2.0; links to
                                    # CONNECTORS.md at repo root)
-commands/                          # 5 slash commands
+commands/                          # 7 slash commands
   find-agent.md                    # Tag-based agent/skill/command search
   load-agent.md                    # Agent loading command
   end-agent-session.md             # Session cleanup
   publish-package.md               # Package publishing workflow
   trend-watch.md                   # Trend monitoring
+  initialize-project-in-irl-beads.md  # Script-run beads setup on the homelab Dolt service
 hooks/hooks.json                   # SessionStart, PreCompact, PreToolUse hooks
 scripts/
   summon.py                        # Agent discovery & session state CLI
   changelog-guard.py               # Commit protection for CHANGELOG
+  irl_beads.py                     # beads setup/verify/login + guard and SessionStart hooks (stdlib only)
+  irl_beads_history.py             # history digest -> chunks, candidates -> `bd import`
 strategy/                          # NEXUS reference material
   nexus-strategy.md                # Full orchestration doctrine
   playbooks/                       # Phase 0-6 playbooks

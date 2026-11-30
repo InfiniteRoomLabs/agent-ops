@@ -23,6 +23,9 @@ agents:
     - name: backend-architect
       description: "Senior backend architect specializing in scalable system design, database architecture, API development, and cloud infrastructure."
       model: sonnet
+    - name: beads-backfill-analyst
+      description: "Use to turn one pre-digested chunk of a repository's history into candidate beads issues during an irl-beads backfill."
+      model: opus
     - name: cicd-engineer
       description: "Use when you need GitHub Actions workflows, build pipelines, deployment automation, or CI/CD infrastructure."
       model: sonnet
@@ -515,6 +518,8 @@ skills:
     description: Use when the user wants to unload a currently active agent persona and return to the default orchestrator.
   - name: incident-response
     description: "Run an incident response workflow -- triage, communicate, and write postmortem. Trigger with 'we have an incident', 'production is down', an alert that needs severity assessment, a status update mid-incident, or when writing a blameless postmortem after resolution."
+  - name: irl-beads
+    description: "Use when a repository tracks work in beads (bd) on the IRL homelab Dolt service, or should: setup and repair, access-denied or cannot-connect, backfilling issues from history, migrating a local database. Scripts do the work."
   - name: likec4-dsl
     description: "Use when working with .c4/.likec4 files or LikeC4 CLI/config questions where exact DSL/CLI syntax is required -- model/views/specification/deployment/dynamic views, predicates, validate/export/codegen flags, project config."
   - name: load-agent
@@ -573,6 +578,8 @@ commands:
     description: Unload the current agent persona and return to the default orchestrator
   - name: find-agent
     description: "Use when searching for agents, skills, or commands by tag or keyword across all divisions"
+  - name: initialize-project-in-irl-beads
+    description: "Set up (or repair) beads issue tracking for the current repository on the IRL homelab Dolt service; a script does it and the model relays the report"
   - name: load-agent
     description: "Load an agent-ops agent as the primary session persona"
   - name: manual-test
