@@ -278,7 +278,7 @@ FALLBACK_RE = re.compile(r"\bbd(?:\.exe)?\b[^|;&\n]*\b(dolt\s+push|dolt\s+remote
 def simple_commands(command: str) -> list[list[str]] | None:
     """The command as the shell will see it: one word list per simple command,
     quotes removed. None when it cannot be tokenized."""
-    command = command.replace("\\\r\n", "").replace("\\\n", "")  # a continued line is one command
+    command = re.sub(r"(?<!\\)((?:\\\\)*)\\\r?\n", r"\1", command)  # a continued line is one command
     lexer = shlex.shlex(command.replace("\n", " ; ").replace("`", " ; ").replace("$(", " ; "),
                         posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
@@ -381,6 +381,7 @@ def evaluate_guard(command: str, cwd: Path,
     here: Path | None = cwd
     dirs: list[Path] = [cwd]
     unknown = False
+    judged = 0
     for words in commands:
         if words[0] in ("cd", "pushd", "Set-Location", "sl"):
             target = next((w for w in words[1:] if not w.startswith("-")), "")
@@ -396,23 +397,24 @@ def evaluate_guard(command: str, cwd: Path,
         sub, args, certain = found
         # A value-taking flag this guard does not know shifts the subcommand by
         # one word, so `edit` and `export` are also looked for in second place.
-        lead = sub[:1] if sub[:1] and sub[0] in SUBCOMMANDS else sub[:2]
-        if "edit" in lead and (sub[:1] == ["edit"] or sub[0] not in SUBCOMMANDS):
+        verb = next((w for w in sub if w in SUBCOMMANDS), "")
+        judged += 1
+        if verb == "edit":
             return False, EDIT_REASON
         bases, base_unknown = list(dirs), unknown
         for raw in flag_values(args, ("-C", "--directory")):
-            named = to_path(raw, here)
-            if named is None:
-                base_unknown = True
-            else:
-                bases.append(named)
+            for origin in dirs:
+                named = to_path(raw, origin)
+                if named is None:
+                    base_unknown = True
+                else:
+                    bases.append(named)
         if not base_unknown and all(in_project(d) is None for d in bases):
             continue  # every directory it could run in is known and none is a project
         if not certain:
             m = FALLBACK_RE.search(" ".join(words))
             if m:
                 return False, f"this command may run `bd {m.group(1)}`.{HINT}"
-            continue
         if contains(sub, ("dolt", "push")):
             return False, f"{PUSH_REASON}.{HINT}"
         if contains(sub, ("dolt", "remote", "add")):
@@ -424,7 +426,7 @@ def evaluate_guard(command: str, cwd: Path,
                 return False, f"{SYNC_REASON}.{HINT}"
             if re.match(r"export\.auto[ =]+(true|1|yes|on)\b", rest):
                 return False, f"{AUTO_REASON}.{HINT}"
-        if "export" in lead and (sub[:1] == ["export"] or sub[0] not in SUBCOMMANDS):
+        if verb == "export":
             outputs = flag_values(args, ("-o", "--output"))
             if len(outputs) != 1 or (base_unknown and not Path(outputs[0]).expanduser().is_absolute()):
                 return False, f"{EXPORT_REASON}.{HINT}"
@@ -439,6 +441,10 @@ def evaluate_guard(command: str, cwd: Path,
                     inside = True
                 if inside:
                     return False, f"{EXPORT_REASON}.{HINT}"
+    if not judged and (unknown or any(in_project(d) is not None for d in dirs)):
+        m = FALLBACK_RE.search(re.sub(r"\"(?:[^\"\\]|\\.)*\"|'[^']*'", '""', command))
+        if m:
+            return False, f"this command mentions `bd {m.group(1)}` but could not be followed.{HINT}"
     return True, ""
 
 

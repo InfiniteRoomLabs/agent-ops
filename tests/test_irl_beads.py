@@ -531,3 +531,28 @@ class TestGuardFailsClosed:
                         "cd /tmp & bd dolt push", "pushd /tmp; popd; bd dolt push"):
             assert not ib.evaluate_guard(command, project, in_project)[0], command
         assert ib.evaluate_guard("cd /tmp && bd dolt push", tmp_path, in_project)[0]
+
+
+class TestGuardFourthRound:
+    @pytest.mark.parametrize("command", [
+        "bd --new-flag value --other thing export",
+        "bd --new-flag a b edit abc-1",
+        "somewrapper bd --new-flag value dolt 'push'",
+    ])
+    def test_blocked(self, command: str) -> None:
+        assert not _g(command, True)[0], command
+
+    def test_relative_dash_c_is_tried_from_every_candidate_directory(self, tmp_path: Path) -> None:
+        project = tmp_path / "work" / "proj"
+        project.mkdir(parents=True)
+
+        def in_project(d: Path) -> Path | None:
+            return project if d.resolve() == project.resolve() else None
+
+        command = "(cd /tmp); bd -C proj dolt push"
+        assert not ib.evaluate_guard(command, tmp_path / "work", in_project)[0]
+        assert ib.evaluate_guard("bd -C elsewhere dolt push", tmp_path / "work", in_project)[0]
+
+    def test_quoted_mentions_stay_allowed(self) -> None:
+        assert _g('git commit -m "bd: block dolt push"', True) == (True, "")
+        assert _g("bd --new-flag value create --title edit", True) == (True, "")
