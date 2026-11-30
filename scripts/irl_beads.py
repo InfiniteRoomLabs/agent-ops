@@ -29,6 +29,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -261,82 +262,139 @@ def merge_gitignore(text: str) -> str:
     return head + "# beads: local runtime files and exports stay out of git\n" + "\n".join(missing) + "\n"
 
 
-# `bd` in command position, with optional env assignments and global flags.
-BD = r"(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*bd(?:\s+-{1,2}[\w-]+(?:[ =][^-\s]\S*)?)*\s+"
-REST = r"[^|;&\n]*"
-PUBLISH_RULES: tuple[tuple[str, str], ...] = (
-    (BD + REST + r"\bdolt\s+push\b", "`bd dolt push` would publish the private issue database"),
-    (BD + REST + r"\bdolt\s+remote\s+add\b", "a Dolt remote would publish the private issue database"),
-)
-CONFIG_RULES: tuple[tuple[str, str], ...] = (
-    (BD + REST + r"\bconfig\s+set\s+sync\.remote(?:[\s=]|$)", "sync.remote would publish the private issue database"),
-    (BD + REST + r"\bconfig\s+set\s+export\.auto[\s=]+true\b", "JSONL auto-export puts the issues in the repository"),
-)
-EXPORT_RE = re.compile(BD + r"export(?![.\w])(" + REST + ")")
+WRAPPERS = {"env", "command", "exec", "nohup", "sudo", "time", "timeout", "xargs", "nice", "builtin"}
+VALUE_FLAGS = {"-C", "--directory", "--db", "--database", "--actor", "--dolt-auto-commit", "--mem-profile"}
+SEPARATORS = {";", "&&", "||", "|", "&", "(", ")", "|&", ";;"}
+HINT = f" If the owner asked for exactly this, prefix the command with {OVERRIDE}."
+EDIT_REASON = "`bd edit` opens an editor and hangs; use `bd update <id> --title/--description/--notes`"
+PUSH_REASON = "`bd dolt push` would publish the private issue database"
+REMOTE_REASON = "a Dolt remote would publish the private issue database"
+SYNC_REASON = "sync.remote would publish the private issue database"
+AUTO_REASON = "JSONL auto-export puts the issues in the repository"
 EXPORT_REASON = "`bd export` writes the issues into the repository; export outside it with -o ../<file>"
-EDIT_RULE = (BD + r"edit\b", "`bd edit` opens an editor and hangs; use `bd update <id> --title/--description/--notes`")
-QUOTED_RE = re.compile(r"\"(?:[^\"\\]|\\.)*\"|'[^']*'")
-CD_RE = re.compile(r"(?:^|[;&|(\n])\s*cd\s+(\"[^\"]+\"|'[^']+'|[^\s;&|)]+)|\bbd\s+(?:-C|--directory)[ =](\"[^\"]+\"|'[^']+'|\S+)")
+FALLBACK_RE = re.compile(r"\bbd(?:\.exe)?\b[^|;&\n]*\b(dolt\s+push|dolt\s+remote\s+add|sync\.remote|export|edit)\b")
 
 
-def export_stays_outside(rest: str, cwd: Path | None, root: Path | None) -> bool:
-    """True only when `bd export` names an output file that is outside the project."""
-    m = re.search(r"(?:-o|--output)[ =]+(\"[^\"]+\"|'[^']+'|\S+)", rest)
-    if not m:
-        return False
-    target = m.group(1).strip("\"'")
-    if "$" in target or "`" in target:
-        return False  # cannot be judged without running the shell
-    path = Path(target).expanduser()
-    if not path.is_absolute():
-        if cwd is None:
-            return target.startswith("../")
-        path = cwd / path
-    if root is None:
-        return True
+def simple_commands(command: str) -> list[list[str]] | None:
+    """The command as the shell will see it: one word list per simple command,
+    quotes removed. None when it cannot be tokenized."""
+    lexer = shlex.shlex(command.replace("\n", " ; ").replace("`", " ; ").replace("$(", " ; "),
+                        posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
     try:
-        resolved, top = path.resolve(), root.resolve()
-    except OSError:
-        return False
-    return resolved != top and top not in resolved.parents
+        tokens = list(lexer)
+    except ValueError:
+        return None
+    commands: list[list[str]] = [[]]
+    for token in tokens:
+        if token in SEPARATORS or set(token) <= set(";&|()"):
+            commands.append([])
+        else:
+            commands[-1].append(token)
+    return [c for c in commands if c]
 
 
-def command_dirs(command: str, cwd: Path) -> list[Path]:
-    """Directories the command may run bd in: the session's, plus every `cd` or
-    `bd -C` target it names (a guard that judged only the session directory
-    would miss `cd project && bd dolt push`)."""
-    dirs = [cwd]
-    for m in CD_RE.finditer(command):
-        raw = (m.group(1) or m.group(2)).strip("\"'")
-        if "$" in raw or not raw or raw == "-":
+def to_path(raw: str, base: Path | None) -> Path | None:
+    """A directory or file named in a command, or None when only the shell knows."""
+    if not raw or raw == "-" or "$" in raw or (raw.startswith("~") and not raw.startswith(("~/", "~\\")) and raw != "~"):
+        return None
+    drive = re.match(r"^/([a-zA-Z])/(.*)$", raw)  # Git Bash: /c/x -> C:/x
+    if drive and os.name == "nt":
+        raw = f"{drive.group(1).upper()}:/{drive.group(2)}"
+    path = Path(raw).expanduser()
+    if path.is_absolute():
+        return path
+    return base / path if base is not None else None
+
+
+def bd_words(words: list[str]) -> tuple[list[str], list[str]] | None:
+    """(subcommand words, all arguments) when this simple command runs bd."""
+    i = 0
+    while i < len(words):
+        word = words[i]
+        name = re.sub(r"\.(exe|cmd|bat)$", "", re.split(r"[\\/]", word)[-1].lower())
+        if re.match(r"^\w+=", word) or name in WRAPPERS or word.startswith("-") or word.replace(".", "").isdigit():
+            i += 1
             continue
-        drive = re.match(r"^/([a-zA-Z])/(.*)$", raw)  # Git Bash: /c/x -> C:/x
-        if drive and os.name == "nt":
-            raw = f"{drive.group(1).upper()}:/{drive.group(2)}"
-        path = Path(raw).expanduser()
-        dirs.append(path if path.is_absolute() else dirs[-1] / path)
-    return dirs
+        if name != "bd":
+            return None
+        args = words[i + 1:]
+        sub, skip = [], False
+        for arg in args:
+            if skip:
+                skip = False
+            elif arg in VALUE_FLAGS:
+                skip = True
+            elif not arg.startswith("-"):
+                sub.append(arg)
+        return sub, args
+    return None
 
 
-def evaluate_guard(command: str, irl_project: bool, cwd: Path | None = None,
-                   root: Path | None = None) -> tuple[bool, str]:
-    """(allow, reason). Cheap first: most commands never mention bd."""
+def flag_values(args: list[str], names: tuple[str, ...]) -> list[str]:
+    found = []
+    for n, arg in enumerate(args):
+        if arg in names and n + 1 < len(args):
+            found.append(args[n + 1])
+        for name in names:
+            if arg.startswith(name + "="):
+                found.append(arg.split("=", 1)[1])
+    return found
+
+
+def evaluate_guard(command: str, cwd: Path,
+                   in_project: Callable[[Path], Path | None] | None = None) -> tuple[bool, str]:
+    """(allow, reason). Walks the command the way the shell runs it, tracking
+    `cd`, so each bd call is judged in the directory it will really run in. A
+    directory only the shell can resolve counts as a project (fail closed)."""
     if "bd" not in command or OVERRIDE in command:
         return True, ""
-    bare = QUOTED_RE.sub('""', command)       # quoted text is data, not a subcommand
-    unquoted = command.replace('"', "").replace("'", "")
-    if re.search(EDIT_RULE[0], bare):
-        return False, EDIT_RULE[1]
-    if not irl_project:
-        return True, ""
-    hint = f" If the owner asked for exactly this, prefix the command with {OVERRIDE}."
-    for text, rules in ((bare, PUBLISH_RULES), (unquoted, CONFIG_RULES)):
-        for pattern, reason in rules:
-            if re.search(pattern, text):
-                return False, f"{reason}.{hint}"
-    for m in EXPORT_RE.finditer(unquoted):
-        if not export_stays_outside(m.group(1), cwd, root):
-            return False, f"{EXPORT_REASON}.{hint}"
+    in_project = in_project or find_project
+    commands = simple_commands(command)
+    if commands is None:  # unbalanced quotes: judge the raw text, conservatively
+        m = FALLBACK_RE.search(command.replace('"', "").replace("'", ""))
+        return (False, f"this command could not be parsed and mentions `bd {m.group(1)}`.{HINT}") if m else (True, "")
+    here: Path | None = cwd
+    for words in commands:
+        if words[0] in ("cd", "pushd", "Set-Location", "sl"):
+            target = next((w for w in words[1:] if not w.startswith("-")), "")
+            here = to_path(target, here) if target else here
+            continue
+        found = bd_words(words)
+        if found is None:
+            continue
+        sub, args = found
+        if sub[:1] == ["edit"]:
+            return False, EDIT_REASON
+        base = here
+        dirs = flag_values(args, ("-C", "--directory"))
+        if dirs:
+            base = to_path(dirs[-1], here)
+        if base is not None and in_project(base) is None:
+            continue  # known directory, not a project on the IRL service
+        if sub[:2] == ["dolt", "push"]:
+            return False, f"{PUSH_REASON}.{HINT}"
+        if sub[:3] == ["dolt", "remote", "add"]:
+            return False, f"{REMOTE_REASON}.{HINT}"
+        if sub[:2] == ["config", "set"]:
+            rest = " ".join(sub[2:]).lower()
+            if rest.startswith("sync.remote"):
+                return False, f"{SYNC_REASON}.{HINT}"
+            if re.match(r"export\.auto[ =]+(true|1|yes|on)\b", rest):
+                return False, f"{AUTO_REASON}.{HINT}"
+        if sub[:1] == ["export"]:
+            outputs = flag_values(args, ("-o", "--output"))
+            target = to_path(outputs[0], base) if len(outputs) == 1 else None
+            if target is None:
+                return False, f"{EXPORT_REASON}.{HINT}"
+            try:
+                resolved = target.resolve()
+                root = in_project(resolved.parent)
+                inside = root is not None and (resolved == root.resolve() or root.resolve() in resolved.parents)
+            except OSError:
+                inside = True
+            if inside:
+                return False, f"{EXPORT_REASON}.{HINT}"
     return True, ""
 
 
@@ -737,9 +795,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         command = (payload.get("tool_input") or {}).get("command", "")
         if "bd" not in command:
             return 0
-        cwd = hook_cwd(payload)
-        roots = [r for r in (find_project(d) for d in command_dirs(command, cwd)) if r is not None]
-        allow, reason = evaluate_guard(command, bool(roots), cwd, roots[0] if roots else None)
+        allow, reason = evaluate_guard(command, hook_cwd(payload))
         if not allow:
             print(f"irl-beads: blocked. {reason}", file=sys.stderr)
             return 2

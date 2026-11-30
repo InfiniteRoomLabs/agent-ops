@@ -21,6 +21,15 @@ sync:
 """
 
 
+
+BASE = Path(__file__).resolve().parent
+
+
+def _g(command: str, irl: bool, cwd: Path | None = None, root: Path | None = None) -> tuple[bool, str]:
+    """evaluate_guard with a stand-in for "is this directory an IRL project"."""
+    return ib.evaluate_guard(command, cwd or BASE, (lambda d: root or BASE) if irl else (lambda d: None))
+
+
 class TestNames:
     @pytest.mark.parametrize("url,expected", [
         ("git@github.com:Org/my-repo.git", "my-repo"),
@@ -117,7 +126,7 @@ class TestGuard:
         "bd export -o .beads/issues.jsonl",
     ])
     def test_blocks_publishing_commands_in_irl_projects(self, command: str) -> None:
-        allow, reason = ib.evaluate_guard(command, True)
+        allow, reason = _g(command, True)
         assert not allow and reason
 
     @pytest.mark.parametrize("command", [
@@ -129,14 +138,14 @@ class TestGuard:
         "IRL_BEADS_OVERRIDE=1 bd dolt push",
     ])
     def test_allows_everything_else(self, command: str) -> None:
-        assert ib.evaluate_guard(command, True) == (True, "")
+        assert _g(command, True) == (True, "")
 
     def test_publishing_rules_only_apply_to_irl_projects(self) -> None:
-        assert ib.evaluate_guard("bd dolt push", False) == (True, "")
+        assert _g("bd dolt push", False) == (True, "")
 
     def test_bd_edit_is_blocked_everywhere(self) -> None:
-        assert not ib.evaluate_guard("bd edit abc-1", False)[0]
-        assert ib.evaluate_guard("bd update abc-1 --notes edit", False)[0]
+        assert not _g("bd edit abc-1", False)[0]
+        assert _g("bd update abc-1 --notes edit", False)[0]
 
     def test_hook_exit_codes(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
                              capsys: pytest.CaptureFixture[str]) -> None:
@@ -341,7 +350,7 @@ class TestReviewFixes:
         "bd --db x edit abc-1",
     ])
     def test_bd_edit_spellings_are_blocked(self, command: str) -> None:
-        assert not ib.evaluate_guard(command, False)[0]
+        assert not _g(command, False)[0]
 
     @pytest.mark.parametrize("command", [
         'bd config set export.auto "true"',
@@ -351,7 +360,7 @@ class TestReviewFixes:
         "BEADS_ACTOR=me bd dolt push",
     ])
     def test_publishing_spellings_are_blocked(self, command: str) -> None:
-        assert not ib.evaluate_guard(command, True)[0]
+        assert not _g(command, True)[0]
 
     @pytest.mark.parametrize("command", [
         'bd create --title "ban bd dolt push" --description "never bd edit"',
@@ -359,15 +368,15 @@ class TestReviewFixes:
         "bd config set export.auto false",
     ])
     def test_quoted_text_is_not_a_command(self, command: str) -> None:
-        assert ib.evaluate_guard(command, True) == (True, "")
+        assert _g(command, True) == (True, "")
 
     def test_export_target_must_be_outside_the_project(self, tmp_path: Path) -> None:
         root = tmp_path / "repo"
         root.mkdir()
-        inside = ib.evaluate_guard(f"bd export -o {root.as_posix()}/x.jsonl", True, root, root)
-        outside = ib.evaluate_guard(f"bd export -o {tmp_path.as_posix()}/x.jsonl", True, root, root)
+        inside = _g(f"bd export -o {root.as_posix()}/x.jsonl", True, root, root)
+        outside = _g(f"bd export -o {tmp_path.as_posix()}/x.jsonl", True, root, root)
         assert not inside[0] and outside[0]
-        assert not ib.evaluate_guard("bd export -o sub/x.jsonl", True, root, root)[0]
+        assert not _g("bd export -o sub/x.jsonl", True, root, root)[0]
 
     def test_guard_follows_cd_into_a_project(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
                                              capsys: pytest.CaptureFixture[str]) -> None:
@@ -446,3 +455,42 @@ class TestReviewFixes:
         monkeypatch.setenv("PATHEXT", ".EXE")
         monkeypatch.setenv("PATH", str(tools))
         assert ib.find_exe("fakebd")
+
+
+class TestGuardSeesWhatTheShellRuns:
+    @pytest.mark.parametrize("command", [
+        'bd "dolt" push',
+        "bd dolt 'push'",
+        "/usr/local/bin/bd dolt push",
+        "bd.exe dolt push",
+        "env BEADS_ACTOR=x bd dolt push",
+        "timeout 30 bd dolt push",
+        "echo $(bd dolt push)",
+        "echo `bd dolt push`",
+        "bd export -o a.jsonl -o ../b.jsonl",
+        "bd config set export.auto=true",
+    ])
+    def test_blocked(self, command: str) -> None:
+        assert not _g(command, True)[0]
+
+    def test_unknown_directory_counts_as_a_project(self) -> None:
+        assert not ib.evaluate_guard("cd $PROJ && bd dolt push", BASE, lambda d: None)[0]
+        assert not ib.evaluate_guard("pushd ~other/x; bd dolt push", BASE, lambda d: None)[0]
+        assert ib.evaluate_guard("cd $PROJ && bd ready", BASE, lambda d: None)[0]
+
+    def test_export_is_judged_where_it_runs(self, tmp_path: Path) -> None:
+        project = tmp_path / "proj"
+        project.mkdir()
+
+        def in_project(d: Path) -> Path | None:
+            d = d.resolve()
+            return project if d == project.resolve() or project.resolve() in d.parents else None
+
+        inside = f"cd {project.as_posix()} && bd export -o out.jsonl"
+        outside = f"cd {project.as_posix()} && bd export -o ../out.jsonl"
+        assert not ib.evaluate_guard(inside, tmp_path, in_project)[0]
+        assert ib.evaluate_guard(outside, tmp_path, in_project)[0]
+
+    def test_unparseable_command_is_judged_on_its_text(self) -> None:
+        assert not _g("bd dolt push 'unterminated", True)[0]
+        assert _g("echo 'unterminated abduct", True)[0]
