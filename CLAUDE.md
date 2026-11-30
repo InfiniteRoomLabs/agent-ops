@@ -197,3 +197,14 @@ New repos are cut from `InfiniteRoomLabs/template-repo`, which already carries t
 ```
 
 This is the canonical default plugin set. `agency` is the only plugin this marketplace ships (`core@infinite-room-labs` never existed); `superpowers` comes from the official marketplace (obra's `superpowers-marketplace` is superseded). `enabledMcpjsonServers` names the project `.mcp.json` servers a fresh clone may start without a prompt; prefer it over `enableAllProjectMcpServers`.
+
+<!-- irl-beads:begin (managed; edit outside this block) -->
+## Task tracking: beads (`bd`)
+
+Work items live in beads, in database `agent_ops` on the IRL homelab Dolt service (tailnet only). Issue ids look like `agentops-a1b2`.
+
+- Find work `bd ready`; read `bd show <id>`; start `bd update <id> --claim`; finish `bd close <id> --reason "..."`; new `bd create --title "..." --description "..." --type task|bug|feature -p 0-4`. Full reference: `bd prime`.
+- **The issue database is private and this repository may be public.** Never add a Dolt remote or `sync.remote`, never run `bd dolt push`, never enable or commit a JSONL export.
+- `bd` says access denied or cannot connect: the machine needs the tailnet and the password. Run `/initialize-project-in-irl-beads` (it repairs both) or see the `irl-beads` skill.
+- Never `bd edit` (it opens an editor and hangs an agent); use `bd update <id> --title/--description/--notes`.
+<!-- irl-beads:end -->

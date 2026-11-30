@@ -1,0 +1,9 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "server",
+  "dolt_server_host": "dolt.lab.infiniteroomlabs.cloud",
+  "dolt_server_user": "beads",
+  "dolt_database": "agent_ops",
+  "project_id": "232f9675-cb17-45b7-8282-31114152adf8"
+}
