@@ -17,6 +17,11 @@
             "type": "command",
             "command": "cat ${CLAUDE_PLUGIN_ROOT}/hooks/orchestration-cost-policy.md",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py session-start",
+            "timeout": 5
           }
         ]
       }
@@ -116,6 +121,12 @@
             "type": "command",
             "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/commit_guard.py pre",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "Bash(*bd *)",
+            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py guard",
+            "timeout": 5
           }
         ]
       },

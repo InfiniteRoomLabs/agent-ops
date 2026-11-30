@@ -5,6 +5,16 @@ All notable changes to the agent-ops marketplace will be documented in this file
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [agency-1.31.0] - 2026-11-30
+
+### Added
+- **`/initialize-project-in-irl-beads`** (`commands/`) -- sets up beads (`bd`) issue tracking for the current repository on the IRL homelab Dolt service (tailnet only), or repairs an existing setup. The command body runs the script at expansion time, so the model's whole job is to relay a report of about ten `key: value` lines and its `NEXT:` steps. It is user-invoked only (`disable-model-invocation`).
+- **`scripts/irl_beads.py`** (standard library only; `status`, `login`, `init`, `verify`, `guard`, `session-start`) -- `init` derives the database name and issue prefix from the git remote, checks `bd`, the tailnet and the credentials, runs `bd init` in external-server mode with the password in the environment only, then undoes what `bd init` does on its own: it takes back the commits bd makes by itself (files stay staged), removes the Dolt remote bd points at the git remote, drops `sync.remote`, pins `export.auto: false`, moves the port to bd's port file, writes a ten-line managed block into `CLAUDE.md`/`AGENTS.md`, and verifies that nothing leads from the repository to the issues (no remote, no export file, no password in the tree, no `refs/dolt/*` on the git remote). Rerunning it repairs instead of reinitializing; a database that already existed is reported as `ATTACHED`, never overwritten. `login` moves the password from Bitwarden (fnox, then `bw`) into bd's credentials file without printing it.
+- **Hooks** (`hooks/hooks.json`) -- `PreToolUse` runs `irl_beads.py guard` for Bash commands that mention `bd` (the hook's `if` filter): in a project on the IRL service it blocks `bd dolt push`, `bd dolt remote add`, `sync.remote`, turning JSONL export on and `bd export` into the repo; anywhere, it blocks `bd edit`, which opens an editor and hangs an agent. `IRL_BEADS_OVERRIDE=1` in front of a command lets an owner-requested one through. `SessionStart` runs `irl_beads.py session-start`: silent outside IRL beads projects, one to three lines inside one (one line when the project already runs `bd prime`).
+- **`irl-beads` skill** -- a routing table from need to script, the handful of `bd` commands that cover daily use, and what to tell the owner for each "a person must act" report. Backfill and migration live in `references/` and load only when asked for.
+- **`scripts/irl_beads_history.py`** (`digest`, `import`) and the **`beads-backfill-analyst`** agent (sonnet) -- `digest` reads every commit, pull request, code marker and Claude Code session of the project and writes fixed-size chunk files under `<git-dir>/irl-beads/` (never tracked; credential-shaped strings redacted); one analyst reads one chunk and appends candidate issues as JSON lines; `import` validates them, merges duplicates by key, assigns ids that are a hash of the key (so a second import updates rather than duplicates), keeps original dates and loads them with `bd import`.
+- **`tests/manual/MT-001-irl-beads-init-live`** -- the live half of the init test (real `bd`, real service, throwaway database), first run recorded.
+
 ## [agency-1.30.0] - 2026-11-23
 
 ### Fixed

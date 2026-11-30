@@ -1,0 +1,301 @@
+"""Tests for scripts/irl_beads.py: pure helpers, the hook contract, and the
+init sequence driven through a fake runner (no network, no real bd)."""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+from pathlib import Path
+
+import pytest
+
+import irl_beads as ib
+
+BD_CONFIG = """# Beads Configuration File
+# - linear.api_key  → use LINEAR_API_KEY env var instead
+# export:
+#   auto: false
+sync:
+    remote: "git+ssh://git@github.com/example-org/example-repo.git"
+"""
+
+
+class TestNames:
+    @pytest.mark.parametrize("url,expected", [
+        ("git@github.com:Org/my-repo.git", "my-repo"),
+        ("https://github.com/Org/my-repo", "my-repo"),
+        ("ssh://git@host:30022/org/x.git/", "x"),
+    ])
+    def test_repo_name_from_remote(self, url: str, expected: str) -> None:
+        assert ib.repo_name_from_remote(url) == expected
+
+    @pytest.mark.parametrize("name,db,prefix", [
+        ("infinite-room-labs-infra", "infinite_room_labs_infra", "infra"),
+        ("xchange-ports", "xchange_ports", "xp"),
+        ("agent-ops", "agent_ops", "agentops"),
+        ("claudesync", "claudesync", "claudesync"),
+        ("9lives.app", "p_9lives_app", "9a"),
+    ])
+    def test_database_and_prefix(self, name: str, db: str, prefix: str) -> None:
+        assert ib.database_name(name) == db
+        assert ib.DB_NAME_RE.match(db)
+        assert ib.issue_prefix(name) == prefix
+
+    def test_unusable_name_raises(self) -> None:
+        with pytest.raises(ValueError):
+            ib.database_name("---")
+
+
+class TestConfig:
+    def test_privatize_drops_sync_and_pins_the_service(self) -> None:
+        out = ib.privatize_config(BD_CONFIG, "h.example", 30307, "db1")
+        blocks = ib.top_level_blocks(out)
+        assert "sync" not in blocks
+        assert blocks["export"]["auto"] == "false"
+        assert blocks["dolt"] == {"auto-start": "false", "host": "h.example", "port": "30307"}
+        assert "# Beads Configuration File" in out
+        assert out.isascii()
+
+    def test_privatize_is_idempotent(self) -> None:
+        once = ib.privatize_config(BD_CONFIG, "h.example", 30307, "db1")
+        assert ib.privatize_config(once, "h.example", 30307, "db1") == once
+
+    def test_privatize_keeps_unrelated_blocks(self) -> None:
+        out = ib.privatize_config("audit:\n    enabled: true\ndolt:\n    host: old\n", "h", 1, "d")
+        blocks = ib.top_level_blocks(out)
+        assert blocks["audit"] == {"enabled": "true"}
+        assert blocks["dolt"]["host"] == "h"
+
+    def test_strip_metadata_port(self) -> None:
+        out = json.loads(ib.strip_metadata_port('{"dolt_server_port": 30307, "dolt_database": "d"}'))
+        assert out == {"dolt_database": "d"}
+
+
+class TestCredentials:
+    def test_upsert_replaces_only_its_section(self) -> None:
+        text = "[other:1]\npassword = keep\n\n[h:2]\npassword = old\n"
+        out = ib.credentials_upsert(text, "[h:2]", "new")
+        assert ib.credentials_get(out, "[h:2]") == "new"
+        assert ib.credentials_get(out, "[other:1]") == "keep"
+        assert out.count("[h:2]") == 1
+
+    def test_upsert_into_empty(self) -> None:
+        assert ib.credentials_upsert("", "[h:2]", "pw") == "[h:2]\npassword = pw\n"
+
+    def test_get_missing(self) -> None:
+        assert ib.credentials_get("[a:1]\npassword = x\n", "[b:2]") == ""
+
+
+class TestDocs:
+    def test_upsert_marked_appends_then_replaces(self) -> None:
+        first = ib.upsert_marked("# Title\n", "one")
+        assert first.startswith("# Title\n\n") and "one" in first
+        second = ib.upsert_marked(first + "\ntail\n", "two")
+        assert "one" not in second and "two" in second and second.endswith("tail\n")
+        assert second.count(ib.DOC_BEGIN) == 1
+
+    def test_doc_block_is_ascii_and_short(self) -> None:
+        block = ib.doc_block("xp", "xchange_ports")
+        assert block.isascii()
+        assert len(block.splitlines()) <= 10
+
+    def test_merge_gitignore_idempotent(self) -> None:
+        once = ib.merge_gitignore("node_modules/\n")
+        assert ".beads/issues.jsonl" in once
+        assert ib.merge_gitignore(once) == once
+
+
+class TestGuard:
+    @pytest.mark.parametrize("command", [
+        "bd dolt push",
+        "cd repo && bd dolt push origin main",
+        "bd dolt remote add origin git+ssh://git@github.com/o/r.git",
+        "bd config set sync.remote git+ssh://x",
+        "bd config set export.auto true",
+        "bd export",
+        "bd export -o .beads/issues.jsonl",
+    ])
+    def test_blocks_publishing_commands_in_irl_projects(self, command: str) -> None:
+        allow, reason = ib.evaluate_guard(command, True)
+        assert not allow and reason
+
+    @pytest.mark.parametrize("command", [
+        "bd ready",
+        "bd config set export.auto false",
+        "bd export -o ../issues.jsonl",
+        "bd dolt remote list",
+        "git push origin main",
+        "IRL_BEADS_OVERRIDE=1 bd dolt push",
+    ])
+    def test_allows_everything_else(self, command: str) -> None:
+        assert ib.evaluate_guard(command, True) == (True, "")
+
+    def test_publishing_rules_only_apply_to_irl_projects(self) -> None:
+        assert ib.evaluate_guard("bd dolt push", False) == (True, "")
+
+    def test_bd_edit_is_blocked_everywhere(self) -> None:
+        assert not ib.evaluate_guard("bd edit abc-1", False)[0]
+        assert ib.evaluate_guard("bd update abc-1 --notes edit", False)[0]
+
+    def test_hook_exit_codes(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                             capsys: pytest.CaptureFixture[str]) -> None:
+        (tmp_path / ".beads").mkdir()
+        (tmp_path / ".beads" / "config.yaml").write_text(
+            ib.config_block(ib.HOST, ib.PORT, "d"), encoding="utf-8")
+
+        def fire(command: str) -> int:
+            payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(tmp_path)}
+            monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
+            return ib.main(["guard"])
+
+        assert fire("bd dolt push") == 2
+        assert "blocked" in capsys.readouterr().err
+        assert fire("bd ready") == 0
+        assert fire("ls") == 0
+
+
+class TestSessionStart:
+    def test_silent_outside_irl_projects(self) -> None:
+        assert ib.session_start_text(None, True) == ""
+
+    def test_short_and_flags_missing_password(self, tmp_path: Path) -> None:
+        text = ib.session_start_text(tmp_path, False)
+        assert len(text.splitlines()) == 3 and "no password" in text
+
+    def test_defers_to_a_project_bd_prime_hook(self, tmp_path: Path) -> None:
+        (tmp_path / ".claude").mkdir()
+        (tmp_path / ".claude" / "settings.json").write_text('{"x": "bd prime --hook-json"}', encoding="utf-8")
+        assert len(ib.session_start_text(tmp_path, True).splitlines()) == 1
+
+    def test_find_project_requires_the_irl_host(self, tmp_path: Path) -> None:
+        beads = tmp_path / ".beads"
+        beads.mkdir()
+        (beads / "config.yaml").write_text("dolt:\n    host: 127.0.0.1\n", encoding="utf-8")
+        assert ib.find_project(tmp_path) is None
+        (beads / "config.yaml").write_text(ib.config_block(ib.HOST, ib.PORT, "d"), encoding="utf-8")
+        sub = tmp_path / "a" / "b"
+        sub.mkdir(parents=True)
+        assert ib.find_project(sub) == tmp_path
+
+
+class FakeBd:
+    """Stands in for git and bd; records calls and mimics bd init's side effects."""
+
+    def __init__(self, root: Path, existing_issues: int = 0, stored_prefix: str = "") -> None:
+        self.root, self.calls = root, []
+        self.existing_issues, self.stored_prefix = existing_issues, stored_prefix
+        self.head, self.remotes = "aaa", ["origin"]
+
+    def __call__(self, cmd, cwd=None, env=None, timeout=120) -> ib.Result:  # noqa: ANN001
+        self.calls.append(list(cmd))
+        c = " ".join(cmd)
+        if c == "git rev-parse --show-toplevel":
+            return ib.Result(0, str(self.root))
+        if c == "git remote get-url origin":
+            return ib.Result(0, "git@github.com:Org/xchange-ports.git\n")
+        if c.startswith("git rev-parse --verify"):
+            return ib.Result(0, self.head)
+        if c.startswith("bd init"):
+            assert env and env.get(ib.FNOX_KEY) == "s3cret"
+            assert "s3cret" not in c
+            beads = self.root / ".beads"
+            beads.mkdir()
+            (beads / "config.yaml").write_text(BD_CONFIG, encoding="utf-8")
+            (beads / "metadata.json").write_text(json.dumps({
+                "dolt_server_host": ib.HOST, "dolt_server_port": ib.PORT,
+                "dolt_database": cmd[cmd.index("--database") + 1]}), encoding="utf-8")
+            self.head = "bbb"
+            return ib.Result(0)
+        if c.startswith("git log --format=%s"):
+            made = "bd init: initialize beads issue tracking\nbd: clear sync.remote\n"
+            return ib.Result(0, made if self.head != "aaa" else "")
+        if c.startswith("git reset --soft"):
+            self.head = cmd[-1]
+            return ib.Result(0)
+        if c == "bd dolt remote list":
+            return ib.Result(0, "".join(f"{r}   git+ssh://git@github.com/Org/x.git\n" for r in self.remotes))
+        if c.startswith("bd dolt remote remove"):
+            self.remotes.remove(cmd[-1])
+            return ib.Result(0)
+        if c == "bd config get issue_prefix":
+            return ib.Result(0, (self.stored_prefix or "xp") + "\n")
+        if c.startswith("bd sql"):
+            return ib.Result(0, f"COUNT(*)\n{self.existing_issues}\n")
+        if c.startswith("git ls-remote"):
+            return ib.Result(0, "")
+        return ib.Result(0)
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv(ib.FNOX_KEY, "s3cret")
+    monkeypatch.setattr(ib, "reachable", lambda *a, **k: True)
+    monkeypatch.setattr(ib.shutil, "which", lambda name: name)
+    (tmp_path / "CLAUDE.md").write_text("# Demo\n", encoding="utf-8")
+    return tmp_path
+
+
+def _args(**kw: object) -> argparse.Namespace:
+    return argparse.Namespace(**{"prefix": None, "database": None, "dry_run": False, **kw})
+
+
+class TestInit:
+    def test_fresh_init_ends_private_and_uncommitted(self, project: Path) -> None:
+        fake = FakeBd(project)
+        rep = ib.cmd_init(_args(), fake)
+        assert rep.rc == 0, rep.render()
+        init = next(c for c in fake.calls if c[:2] == ["bd", "init"])
+        assert init[init.index("--database") + 1] == "xchange_ports"
+        assert init[init.index("-p") + 1] == "xp"
+        assert {"--skip-agents", "--skip-hooks", "--external", "--non-interactive"} <= set(init)
+        assert fake.head == "aaa", "bd's own commit must be taken back"
+        assert fake.remotes == [], "the Dolt remote bd init adds must be removed"
+        blocks = ib.top_level_blocks((project / ".beads/config.yaml").read_text(encoding="utf-8"))
+        assert "sync" not in blocks and blocks["dolt"]["host"] == ib.HOST
+        assert "dolt_server_port" not in (project / ".beads/metadata.json").read_text(encoding="utf-8")
+        assert (project / ".beads/dolt-server.port").read_text(encoding="utf-8") == str(ib.PORT)
+        assert ib.DOC_BEGIN in (project / "CLAUDE.md").read_text(encoding="utf-8")
+        assert not any(c[:2] == ["git", "commit"] for c in fake.calls)
+        out = rep.render()
+        assert "s3cret" not in out and "private: ok" in out and "irl_dolt_instances" in out
+
+    def test_existing_database_is_reported_not_hidden(self, project: Path) -> None:
+        rep = ib.cmd_init(_args(), FakeBd(project, existing_issues=7, stored_prefix="zzt"))
+        assert "ATTACHED" in rep.render() and "7 issues" in rep.render()
+
+    def test_rerun_repairs_without_reinitializing(self, project: Path) -> None:
+        ib.cmd_init(_args(), FakeBd(project))
+        again = FakeBd(project)
+        again.remotes = []
+        rep = ib.cmd_init(_args(), again)
+        assert rep.rc == 0
+        assert not any(c[:2] == ["bd", "init"] for c in again.calls)
+        assert (project / "CLAUDE.md").read_text(encoding="utf-8").count(ib.DOC_BEGIN) == 1
+
+    def test_refuses_a_project_tracked_elsewhere(self, project: Path) -> None:
+        (project / ".beads").mkdir()
+        (project / ".beads/metadata.json").write_text('{"dolt_mode": "embedded"}', encoding="utf-8")
+        fake = FakeBd(project)
+        rep = ib.cmd_init(_args(), fake)
+        assert rep.rc == 3 and not any(c[0] == "bd" for c in fake.calls)
+
+    def test_unreachable_service_asks_for_the_tailnet(self, project: Path,
+                                                      monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(ib, "reachable", lambda *a, **k: False)
+        rep = ib.cmd_init(_args(), FakeBd(project))
+        assert rep.rc == 3 and "tailnet" in rep.render()
+
+    def test_dry_run_changes_nothing(self, project: Path) -> None:
+        fake = FakeBd(project)
+        rep = ib.cmd_init(_args(dry_run=True), fake)
+        assert rep.rc == 0 and not (project / ".beads").exists()
+
+    def test_verify_flags_a_leftover_remote_and_export(self, project: Path) -> None:
+        ib.cmd_init(_args(), FakeBd(project))
+        (project / ".beads/issues.jsonl").write_text("{}", encoding="utf-8")
+        fake = FakeBd(project)
+        rep = ib.Report()
+        ib.verify(project, rep, fake)
+        assert rep.rc == 1 and "issues.jsonl" in rep.render() and "Dolt remote" in rep.render()
