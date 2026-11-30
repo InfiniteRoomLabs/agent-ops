@@ -146,64 +146,126 @@ def pack_chunks(blocks: Iterable[str], limit: int = CHUNK_BYTES) -> list[str]:
 
 
 def stable_id(prefix: str, key: str) -> str:
-    return f"{prefix}-{hashlib.sha1(key.encode('utf-8')).hexdigest()[:5]}"
+    return f"{prefix}-{hashlib.sha1(key.encode('utf-8')).hexdigest()[:8]}"
 
 
 def iso(day: str) -> str:
     return day if "T" in day else f"{day}T12:00:00Z"
 
 
-def build_issues(candidates: list[dict], prefix: str) -> tuple[list[dict], list[str]]:
-    """Candidates -> bd import rows. Same key twice is merged; ids are a hash of
-    the key, so importing again updates rows instead of duplicating them."""
+def check_candidate(n: int, c: object) -> str:
+    """Empty string when the candidate is usable, else why it is not."""
+    if not isinstance(c, dict):
+        return f"candidate {n}: not a JSON object"
+    key = str(c.get("key") or "").strip()
+    if not key or not str(c.get("title") or "").strip():
+        return f"candidate {n}: needs key and title"
+    if c.get("type", "task") not in TYPES or c.get("status", "open") not in STATUSES:
+        return f"{key}: bad type or status"
+    if c.get("status") == "closed" and not c.get("closed"):
+        return f"{key}: closed without a closed date"
+    if not isinstance(c.get("priority", 3), int) or isinstance(c.get("priority", 3), bool) \
+            or not 0 <= c.get("priority", 3) <= 4:
+        return f"{key}: priority must be an integer 0 to 4"
+    for name in ("labels", "evidence"):
+        value = c.get(name, [])
+        if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+            return f"{key}: {name} must be a list of strings"
+    return ""
+
+
+def merge_candidates(group: list[dict]) -> dict:
+    """Several analysts saw the same work. The result must not depend on who
+    wrote first: closed beats open, the earliest start and the latest end win,
+    evidence and labels are unioned, and other fields come from the fullest
+    candidate (ties broken by content, not by position)."""
+    ordered = sorted(group, key=lambda c: (-len(json.dumps(c, sort_keys=True)), json.dumps(c, sort_keys=True)))
+    out: dict = {}
+    for c in ordered:
+        for k, v in c.items():
+            if v not in (None, "", []) and k not in out:
+                out[k] = v
+    closed = [c for c in ordered if c.get("status") == "closed"]
+    out["status"] = "closed" if closed else "open"
+    created = sorted(str(c["created"]) for c in group if c.get("created"))
+    if created:
+        out["created"] = created[0]
+    if closed:
+        out["closed"] = sorted(str(c["closed"]) for c in closed)[-1]
+        out["close_reason"] = next((c["close_reason"] for c in closed if c.get("close_reason")), "done")
+    else:
+        out.pop("closed", None)
+        out.pop("close_reason", None)
+    out["evidence"] = sorted({e for c in group for e in c.get("evidence", [])})
+    out["labels"] = sorted({label for c in group for label in c.get("labels", [])})
+    return out
+
+
+def assign_ids(merged: dict[str, dict], prefix: str, known: dict[str, str]) -> tuple[dict[str, str], list[str]]:
+    """key -> id. Ids already handed out (`known`) never change, so importing
+    again after candidates were added or removed updates the same issues.
+    Children are `<parent id>.<n>`; a new child takes the next free number."""
     errors: list[str] = []
-    merged: dict[str, dict] = {}
+    ids = {k: known[k] for k in merged if k in known}
+    taken = set(known.values())
+    for key in sorted(k for k in merged if k not in ids and not merged[k].get("parent")):
+        candidate = stable_id(prefix, key)
+        if candidate in taken:
+            errors.append(f"{key}: id {candidate} is already used by another key; rename the key")
+            continue
+        ids[key] = candidate
+        taken.add(candidate)
+    for _ in range(len(merged)):  # parents before children, any depth
+        progressed = False
+        for key in sorted(k for k in merged if k not in ids and merged[k].get("parent") in ids):
+            parent_id = ids[merged[key]["parent"]]
+            n = 1
+            while f"{parent_id}.{n}" in taken:
+                n += 1
+            ids[key] = f"{parent_id}.{n}"
+            taken.add(ids[key])
+            progressed = True
+        if not progressed:
+            break
+    for key in sorted(k for k in merged if k not in ids):
+        if merged[key].get("parent"):
+            errors.append(f"{key}: parent {merged[key]['parent']!r} is not a usable candidate key")
+    return ids, errors
+
+
+def build_issues(candidates: list, prefix: str,
+                 known: dict[str, str] | None = None) -> tuple[list[dict], list[str], dict[str, str]]:
+    """Candidates -> (bd import rows, errors, key -> id map to persist)."""
+    errors: list[str] = []
+    groups: dict[str, list[dict]] = defaultdict(list)
     for n, c in enumerate(candidates, 1):
-        key = str(c.get("key") or "").strip()
-        if not key or not str(c.get("title") or "").strip():
-            errors.append(f"candidate {n}: needs key and title")
-            continue
-        if c.get("type", "task") not in TYPES or c.get("status", "open") not in STATUSES:
-            errors.append(f"{key}: bad type or status")
-            continue
-        if c.get("status") == "closed" and not c.get("closed"):
-            errors.append(f"{key}: closed without a closed date")
-            continue
-        if key in merged:
-            evidence = sorted({*merged[key].get("evidence", []), *c.get("evidence", [])})
-            merged[key] = {**c, **{k: v for k, v in merged[key].items() if v not in (None, "", [])},
-                           "evidence": evidence}
+        problem = check_candidate(n, c)
+        if problem:
+            errors.append(problem)
         else:
-            merged[key] = dict(c)
-    ids = {k: stable_id(prefix, k) for k in merged}
-    children: dict[str, int] = defaultdict(int)
-    for key in sorted(merged):  # epics' children get <parent>.<n>, in key order
-        parent = merged[key].get("parent")
-        if parent:
-            if parent not in ids:
-                errors.append(f"{key}: parent {parent!r} is not a candidate key")
-                continue
-            children[parent] += 1
-            ids[key] = f"{ids[parent]}.{children[parent]}"
+            groups[str(c["key"]).strip()].append(c)
+    merged = {key: merge_candidates(group) for key, group in groups.items()}
+    ids, id_errors = assign_ids(merged, prefix, dict(known or {}))
+    errors += id_errors
     rows = []
-    for key in sorted(merged):
+    for key in sorted(ids):
         c = merged[key]
         body = str(c.get("description") or "").strip()
         if c.get("evidence"):
             body += "\n\n## Evidence\n" + "\n".join(f"- {e}" for e in c["evidence"])
-        created = iso(str(c.get("created") or "1970-01-01"))
-        row = {"id": ids[key], "title": c["title"].strip(), "description": redact(body),
-               "status": c.get("status", "open"), "priority": int(c.get("priority", 3)),
-               "issue_type": c.get("type", "task"), "created_at": created, "created_by": "backfill",
+        row = {"id": ids[key], "title": redact(str(c["title"]).strip()), "description": redact(body),
+               "status": c["status"], "priority": c.get("priority", 3),
+               "issue_type": c.get("type", "task"), "created_at": iso(str(c.get("created") or "1970-01-01")),
+               "created_by": "backfill",
                "updated_at": iso(str(c.get("closed") or c.get("created") or "1970-01-01")),
-               "labels": sorted({"backfill", *map(str, c.get("labels", []))}), "dependencies": []}
+               "labels": sorted({"backfill", *c.get("labels", [])}), "dependencies": []}
         if row["status"] == "closed":
             row["closed_at"] = iso(str(c["closed"]))
             row["close_reason"] = str(c.get("close_reason") or "done")
-        if c.get("parent") in ids:
+        if c.get("parent"):
             row["dependencies"].append({"issue_id": ids[key], "depends_on_id": ids[c["parent"]], "type": "parent-child"})
         rows.append(row)
-    return rows, errors
+    return rows, errors, ids
 
 
 # --------------------------------------------------------------------------
@@ -258,9 +320,13 @@ def cmd_digest(args: argparse.Namespace) -> int:
                     blocks.append(f"## session {f.stem[:8]}\n{text}")
     for old in out.glob("chunk-*.md"):
         old.unlink()
+    stale = out / "candidates.jsonl"
+    if stale.is_file():
+        stale.replace(out / "candidates.previous.jsonl")
+        print("previous-candidates: moved to candidates.previous.jsonl (this digest starts a new run)")
     chunks = pack_chunks(blocks)
     for n, chunk in enumerate(chunks, 1):
-        (out / f"chunk-{n:03d}.md").write_text(chunk + "\n", encoding="utf-8", newline="\n")
+        (out / f"chunk-{n:03d}.md").write_text(redact(chunk) + "\n", encoding="utf-8", newline="\n")
     print(f"commits: {len(commits)}\nprs: {len(prs)}\nmarkers: {len(marker_lines)}\nsessions: {sessions}")
     print(f"chunks: {len(chunks)} in {out} (chunk-001.md ..), one analyst each")
     print(f"candidates: analysts append to {out / 'candidates.jsonl'}")
@@ -284,7 +350,9 @@ def cmd_import(args: argparse.Namespace) -> int:
     if not prefix:
         print("error: bd has no issue prefix here (is the project initialized?)")
         return 1
-    rows, errors = build_issues(candidates, prefix)
+    map_file = out / "id-map.json"
+    known = json.loads(map_file.read_text(encoding="utf-8")) if map_file.is_file() else {}
+    rows, errors, ids = build_issues(candidates, prefix, known)
     target = out / "issues.jsonl"
     target.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8", newline="\n")
     closed = sum(r["status"] == "closed" for r in rows)
@@ -298,6 +366,8 @@ def cmd_import(args: argparse.Namespace) -> int:
         print(f"dry-run: wrote {target}, imported nothing")
         return 0
     rc, _ = sh(["bd", "import", str(target)], cwd=root, timeout=900)
+    if rc == 0:  # ids are promises once issues exist under them
+        map_file.write_text(json.dumps({**known, **ids}, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     print("import: ok (rerunning updates the same issues)" if rc == 0 else "import: FAILED, run `bd import` on the file to see why")
     return 0 if rc == 0 else 1
 

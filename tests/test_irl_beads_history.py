@@ -64,24 +64,52 @@ class TestImport:
     ]
 
     def test_ids_are_stable_and_children_nest(self) -> None:
-        rows, errors = h.build_issues(self.CANDIDATES, "xp")
+        rows, errors, _ = h.build_issues(self.CANDIDATES, "xp")
         assert errors == []
-        again, _ = h.build_issues(list(reversed(self.CANDIDATES)), "xp")
-        assert [r["id"] for r in rows] == [r["id"] for r in again]
+        again, _, _ = h.build_issues(list(reversed(self.CANDIDATES)), "xp")
+        assert rows == again, "the result must not depend on candidate order"
         epic, child = rows
         assert epic["id"] == h.stable_id("xp", "dns") and child["id"] == epic["id"] + ".1"
         assert child["dependencies"] == [{"issue_id": child["id"], "depends_on_id": epic["id"], "type": "parent-child"}]
 
     def test_duplicates_merge_evidence_and_dates_are_original(self) -> None:
-        rows, _ = h.build_issues(self.CANDIDATES, "xp")
+        rows, _, _ = h.build_issues(self.CANDIDATES, "xp")
         child = rows[1]
         assert "PR #12" in child["description"] and "commit aaaaaaaaaa" in child["description"]
         assert child["created_at"] == "2026-03-02T12:00:00Z" and child["closed_at"] == "2026-03-09T12:00:00Z"
         assert child["labels"] == ["area:dns", "backfill"] and child["created_by"] == "backfill"
 
     def test_invalid_candidates_are_reported(self) -> None:
-        rows, errors = h.build_issues([
+        rows, errors, _ = h.build_issues([
             {"title": "no key"}, {"key": "a", "title": "t", "type": "saga"},
             {"key": "b", "title": "t", "status": "closed"}, {"key": "c", "title": "t", "parent": "zzz"},
+            "not an object", {"key": "d", "title": "t", "priority": "high"},
+            {"key": "e", "title": "t", "labels": "area:x"},
         ], "xp")
-        assert len(errors) == 4 and [r["id"] for r in rows] == [h.stable_id("xp", "c")]
+        assert len(errors) == 7 and rows == []
+
+    def test_closed_beats_open_whatever_the_order(self) -> None:
+        seen_open = {"key": "dns/zone", "title": "Add lab zone", "status": "open", "created": "2026-03-05"}
+        seen_closed = {"key": "dns/zone", "title": "Add lab zone", "status": "closed",
+                       "created": "2026-03-02", "closed": "2026-03-09"}
+        for order in ([seen_open, seen_closed], [seen_closed, seen_open]):
+            (row,), errors, _ = h.build_issues(order, "xp")
+            assert errors == [] and row["status"] == "closed"
+            assert row["created_at"].startswith("2026-03-02") and row["closed_at"].startswith("2026-03-09")
+
+    def test_child_ids_survive_a_new_sibling(self) -> None:
+        first = [{"key": "dns", "title": "DNS", "type": "epic"},
+                 {"key": "dns/zone", "title": "Zone", "parent": "dns"}]
+        _, _, ids = h.build_issues(first, "xp")
+        rows, errors, again = h.build_issues(first + [{"key": "dns/alpha", "title": "Alpha", "parent": "dns"}], "xp", ids)
+        assert errors == [] and again["dns/zone"] == ids["dns/zone"]
+        assert again["dns/alpha"] == ids["dns"] + ".2" and len({r["id"] for r in rows}) == 3
+
+    def test_two_keys_never_share_an_id(self, monkeypatch) -> None:  # noqa: ANN001
+        monkeypatch.setattr(h, "stable_id", lambda prefix, key: f"{prefix}-same")
+        rows, errors, _ = h.build_issues([{"key": "a", "title": "A"}, {"key": "b", "title": "B"}], "xp")
+        assert len(rows) == 1 and len(errors) == 1 and "already used" in errors[0]
+
+    def test_titles_are_redacted(self) -> None:
+        (row,), _, _ = h.build_issues([{"key": "a", "title": "rotate token: abc123def"}], "xp")
+        assert "abc123def" not in row["title"]

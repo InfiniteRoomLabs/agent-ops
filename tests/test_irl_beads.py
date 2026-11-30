@@ -331,3 +331,118 @@ class TestFindExe:
         monkeypatch.setenv("PATHEXT", ".EXE")
         monkeypatch.setenv("PATH", str(repo))
         assert ib.find_exe("fakebd", repo) is None
+
+
+class TestReviewFixes:
+    @pytest.mark.parametrize("command", [
+        "  bd edit abc-1",
+        "cd x\nbd edit abc-1",
+        "(bd edit abc-1)",
+        "bd --db x edit abc-1",
+    ])
+    def test_bd_edit_spellings_are_blocked(self, command: str) -> None:
+        assert not ib.evaluate_guard(command, False)[0]
+
+    @pytest.mark.parametrize("command", [
+        'bd config set export.auto "true"',
+        'bd config set "sync.remote" git+ssh://x',
+        "bd --db x export",
+        "bd export -o $PWD/issues.jsonl",
+        "BEADS_ACTOR=me bd dolt push",
+    ])
+    def test_publishing_spellings_are_blocked(self, command: str) -> None:
+        assert not ib.evaluate_guard(command, True)[0]
+
+    @pytest.mark.parametrize("command", [
+        'bd create --title "ban bd dolt push" --description "never bd edit"',
+        'git commit -m "bd: block dolt push"',
+        "bd config set export.auto false",
+    ])
+    def test_quoted_text_is_not_a_command(self, command: str) -> None:
+        assert ib.evaluate_guard(command, True) == (True, "")
+
+    def test_export_target_must_be_outside_the_project(self, tmp_path: Path) -> None:
+        root = tmp_path / "repo"
+        root.mkdir()
+        inside = ib.evaluate_guard(f"bd export -o {root.as_posix()}/x.jsonl", True, root, root)
+        outside = ib.evaluate_guard(f"bd export -o {tmp_path.as_posix()}/x.jsonl", True, root, root)
+        assert not inside[0] and outside[0]
+        assert not ib.evaluate_guard("bd export -o sub/x.jsonl", True, root, root)[0]
+
+    def test_guard_follows_cd_into_a_project(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                             capsys: pytest.CaptureFixture[str]) -> None:
+        project = tmp_path / "work" / "proj"
+        (project / ".beads").mkdir(parents=True)
+        (project / ".beads" / "config.yaml").write_text(ib.config_block(ib.HOST, ib.PORT, "d"), encoding="utf-8")
+
+        def fire(command: str) -> int:
+            payload = {"tool_input": {"command": command}, "cwd": str(tmp_path)}
+            monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
+            return ib.main(["guard"])
+
+        assert fire("cd work/proj && bd dolt push") == 2
+        assert fire(f"bd -C {project.as_posix()} dolt push") == 2
+        assert fire("cd work && bd dolt push") == 0
+        capsys.readouterr()
+
+    def test_password_under_a_json_key_is_found(self, project: Path) -> None:
+        ib.cmd_init(_args(), FakeBd(project))
+        meta = project / ".beads/metadata.json"
+        meta.write_text('{"dolt_server_password": "hunter2"}', encoding="utf-8")
+        fake = FakeBd(project)
+        fake.remotes = []
+        rep = ib.Report()
+        ib.verify(project, rep, fake)
+        assert "metadata.json carries a password" in rep.render()
+
+    def test_remote_list_fails_closed(self) -> None:
+        assert ib.dolt_remotes(ib.Result(1, "")) == ([], False)
+        assert ib.dolt_remotes(ib.Result(0, "No remotes configured.\n")) == ([], True)
+        assert ib.dolt_remotes(ib.Result(0, "origin: git+ssh://x\n| weird | table |\n"))[0] == ["origin", "|"]
+
+    def test_unborn_branch_gets_bds_commits_removed(self, project: Path) -> None:
+        fake = FakeBd(project)
+        fake.head = ""
+        rep = ib.cmd_init(_args(), fake)
+        assert ["git", "update-ref", "-d", "HEAD"] in fake.calls, rep.render()
+
+    def test_dry_run_never_touches_credentials(self, project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv(ib.FNOX_KEY)
+        monkeypatch.setattr(ib, "stored_password", lambda: "")
+        monkeypatch.setattr(ib, "write_credentials", lambda pw: pytest.fail("dry-run wrote credentials"))
+        fake = FakeBd(project)
+        rep = ib.cmd_init(_args(dry_run=True), fake)
+        assert rep.rc == 0 and not any(c[0] in ("fnox", "bw") for c in fake.calls)
+
+    def test_stale_password_is_replaced_once(self, project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        ib.cmd_init(_args(), FakeBd(project))
+        monkeypatch.delenv(ib.FNOX_KEY)
+        monkeypatch.setattr(ib, "stored_password", lambda: "old")
+        written: list[str] = []
+        monkeypatch.setattr(ib, "write_credentials", lambda pw: written.append(pw) or [])
+
+        class Rotated(FakeBd):
+            def __call__(self, cmd, cwd=None, env=None, timeout=120):  # noqa: ANN001
+                if list(cmd) == ["bd", "dolt", "test"]:
+                    return ib.Result(1, "", "Access denied")
+                if cmd[0] == "fnox":
+                    return ib.Result(0, "new\n")
+                return super().__call__(cmd, cwd, env, timeout)
+
+        fake = Rotated(project)
+        fake.remotes = []
+        rep = ib.cmd_init(_args(), fake)
+        assert written == ["new"] and "rerun this command" in rep.render()
+
+    def test_home_directory_does_not_hide_tools(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        home = tmp_path / "home"
+        tools = home / "scoop" / "shims"
+        tools.mkdir(parents=True)
+        for name in ("fakebd", "fakebd.exe"):
+            (tools / name).write_text("", encoding="utf-8")
+            (tools / name).chmod(0o755)
+        monkeypatch.setattr(ib.Path, "home", classmethod(lambda cls: home))
+        monkeypatch.chdir(home)
+        monkeypatch.setenv("PATHEXT", ".EXE")
+        monkeypatch.setenv("PATH", str(tools))
+        assert ib.find_exe("fakebd")

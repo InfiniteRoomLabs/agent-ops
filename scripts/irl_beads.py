@@ -67,7 +67,9 @@ def find_exe(name: str, cwd: Path | None = None) -> str | None:
     that resolves inside the working directory (or the directory a command is
     about to run in) is refused."""
     os.environ.setdefault("NoDefaultCurrentDirectoryInExePath", "1")
-    banned = {Path.cwd().resolve()} | ({Path(cwd).resolve()} if cwd else set())
+    home = Path.home().resolve()
+    banned = {d for d in ({Path.cwd().resolve()} | ({Path(cwd).resolve()} if cwd else set()))
+              if d != home and d not in home.parents}  # a project, not the home directory
     entries = []
     for entry in os.environ.get("PATH", "").split(os.pathsep):
         if entry.strip() in ("", "."):
@@ -259,27 +261,82 @@ def merge_gitignore(text: str) -> str:
     return head + "# beads: local runtime files and exports stay out of git\n" + "\n".join(missing) + "\n"
 
 
-GUARD_RULES: tuple[tuple[str, str], ...] = (
-    (r"\bbd\b[^|;&]*\bdolt\s+push\b", "`bd dolt push` would publish the private issue database"),
-    (r"\bbd\b[^|;&]*\bdolt\s+remote\s+add\b", "a Dolt remote would publish the private issue database"),
-    (r"\bbd\b[^|;&]*\bconfig\s+set\s+sync\.remote\b", "sync.remote would publish the private issue database"),
-    (r"\bbd\b[^|;&]*\bconfig\s+set\s+export\.auto\s+true\b", "JSONL auto-export puts the issues in the repository"),
-    (r"\bbd\s+(-\S+\s+)*export(?![.\w])(?![^|;&]*(-o|--output)[ =]+(/|~|\$|\.\./))",
-     "`bd export` writes the issues into the repository; export outside it with -o ../<file>"),
+# `bd` in command position, with optional env assignments and global flags.
+BD = r"(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*bd(?:\s+-{1,2}[\w-]+(?:[ =][^-\s]\S*)?)*\s+"
+REST = r"[^|;&\n]*"
+PUBLISH_RULES: tuple[tuple[str, str], ...] = (
+    (BD + REST + r"\bdolt\s+push\b", "`bd dolt push` would publish the private issue database"),
+    (BD + REST + r"\bdolt\s+remote\s+add\b", "a Dolt remote would publish the private issue database"),
 )
-EDIT_RULE = (r"(^|[;&|]\s*)bd\s+edit\b", "`bd edit` opens an editor and hangs; use `bd update <id> --title/--description/--notes`")
+CONFIG_RULES: tuple[tuple[str, str], ...] = (
+    (BD + REST + r"\bconfig\s+set\s+sync\.remote(?:[\s=]|$)", "sync.remote would publish the private issue database"),
+    (BD + REST + r"\bconfig\s+set\s+export\.auto[\s=]+true\b", "JSONL auto-export puts the issues in the repository"),
+)
+EXPORT_RE = re.compile(BD + r"export(?![.\w])(" + REST + ")")
+EXPORT_REASON = "`bd export` writes the issues into the repository; export outside it with -o ../<file>"
+EDIT_RULE = (BD + r"edit\b", "`bd edit` opens an editor and hangs; use `bd update <id> --title/--description/--notes`")
+QUOTED_RE = re.compile(r"\"(?:[^\"\\]|\\.)*\"|'[^']*'")
+CD_RE = re.compile(r"(?:^|[;&|(\n])\s*cd\s+(\"[^\"]+\"|'[^']+'|[^\s;&|)]+)|\bbd\s+(?:-C|--directory)[ =](\"[^\"]+\"|'[^']+'|\S+)")
 
 
-def evaluate_guard(command: str, irl_project: bool) -> tuple[bool, str]:
+def export_stays_outside(rest: str, cwd: Path | None, root: Path | None) -> bool:
+    """True only when `bd export` names an output file that is outside the project."""
+    m = re.search(r"(?:-o|--output)[ =]+(\"[^\"]+\"|'[^']+'|\S+)", rest)
+    if not m:
+        return False
+    target = m.group(1).strip("\"'")
+    if "$" in target or "`" in target:
+        return False  # cannot be judged without running the shell
+    path = Path(target).expanduser()
+    if not path.is_absolute():
+        if cwd is None:
+            return target.startswith("../")
+        path = cwd / path
+    if root is None:
+        return True
+    try:
+        resolved, top = path.resolve(), root.resolve()
+    except OSError:
+        return False
+    return resolved != top and top not in resolved.parents
+
+
+def command_dirs(command: str, cwd: Path) -> list[Path]:
+    """Directories the command may run bd in: the session's, plus every `cd` or
+    `bd -C` target it names (a guard that judged only the session directory
+    would miss `cd project && bd dolt push`)."""
+    dirs = [cwd]
+    for m in CD_RE.finditer(command):
+        raw = (m.group(1) or m.group(2)).strip("\"'")
+        if "$" in raw or not raw or raw == "-":
+            continue
+        drive = re.match(r"^/([a-zA-Z])/(.*)$", raw)  # Git Bash: /c/x -> C:/x
+        if drive and os.name == "nt":
+            raw = f"{drive.group(1).upper()}:/{drive.group(2)}"
+        path = Path(raw).expanduser()
+        dirs.append(path if path.is_absolute() else dirs[-1] / path)
+    return dirs
+
+
+def evaluate_guard(command: str, irl_project: bool, cwd: Path | None = None,
+                   root: Path | None = None) -> tuple[bool, str]:
     """(allow, reason). Cheap first: most commands never mention bd."""
     if "bd" not in command or OVERRIDE in command:
         return True, ""
-    if re.search(EDIT_RULE[0], command):
+    bare = QUOTED_RE.sub('""', command)       # quoted text is data, not a subcommand
+    unquoted = command.replace('"', "").replace("'", "")
+    if re.search(EDIT_RULE[0], bare):
         return False, EDIT_RULE[1]
-    if irl_project:
-        for pattern, reason in GUARD_RULES:
-            if re.search(pattern, command):
-                return False, f"{reason}. If the owner asked for exactly this, prefix the command with {OVERRIDE}."
+    if not irl_project:
+        return True, ""
+    hint = f" If the owner asked for exactly this, prefix the command with {OVERRIDE}."
+    for text, rules in ((bare, PUBLISH_RULES), (unquoted, CONFIG_RULES)):
+        for pattern, reason in rules:
+            if re.search(pattern, text):
+                return False, f"{reason}.{hint}"
+    for m in EXPORT_RE.finditer(unquoted):
+        if not export_stays_outside(m.group(1), cwd, root):
+            return False, f"{EXPORT_REASON}.{hint}"
     return True, ""
 
 
@@ -399,6 +456,48 @@ def project_names(root: Path, runner: Runner = run) -> str:
     return (repo_name_from_remote(url.out) if url.rc == 0 else "") or root.name
 
 
+def dolt_remotes(listing: Result) -> tuple[list[str], bool]:
+    """(remote names, could the list be read). Any line that is not a known
+    non-remote line counts as a remote, so a changed output format fails closed."""
+    if listing.rc != 0:
+        return [], False
+    names = []
+    for line in listing.out.splitlines():
+        text = line.strip()
+        if not text or text.startswith(("No remotes", "Warning", "The port file", "Remove dolt_server_port")):
+            continue
+        names.append(text.split()[0].rstrip(":"))
+    return names, True
+
+
+def undo_bd_commits(root: Path, head: str, rep: Report, runner: Runner = run) -> None:
+    """bd commits on the current branch by itself, at init and again when a
+    remote is removed. Take those commits back (files stay staged) so the change
+    lands by the repository's own process. Only bd's own commits qualify."""
+    spec = [f"{head}..HEAD"] if head else ["HEAD"]
+    log = runner(["git", "log", "--format=%s", *spec], cwd=root)
+    subjects = log.out.splitlines() if log.rc == 0 else []
+    if not subjects or not all(s.startswith(BD_COMMIT_PREFIXES) for s in subjects):
+        return
+    if head:
+        runner(["git", "reset", "--soft", head], cwd=root)
+    else:  # the repository had no commit before bd made its own
+        runner(["git", "update-ref", "-d", "HEAD"], cwd=root)
+    rep.add("bd-auto-commits", f"{len(subjects)} undone (files left staged)")
+
+
+def refresh_password(root: Path, password: str, rep: Report, runner: Runner = run) -> None:
+    """After a failed connection: the stored password may have been rotated."""
+    new = "" if os.environ.get(FNOX_KEY) else fetch_password(root, runner)
+    if new and new != password:
+        write_credentials(new)
+        rep.add("credentials", "the stored password was stale; replaced from Bitwarden")
+        rep.next.append("rerun this command (the new password is in place)")
+    else:
+        rep.next.append("if the password was rotated: unlock Bitwarden, run `irl_beads.py login`, rerun; "
+                        "otherwise check the tailnet")
+
+
 def verify(root: Path, rep: Report, runner: Runner = run, env: dict | None = None) -> None:
     """Checks that hold for every correctly set up project. Appends to rep."""
     beads = root / ".beads"
@@ -407,17 +506,19 @@ def verify(root: Path, rep: Report, runner: Runner = run, env: dict | None = Non
     dolt = blocks.get("dolt", {})
     if dolt.get("host") != HOST or dolt.get("port") != str(PORT):
         problems.append("config.yaml does not point at the IRL service")
-    if blocks.get("sync", {}).get("remote"):
+    raw_cfg = (beads / "config.yaml").read_text(encoding="utf-8")
+    if blocks.get("sync", {}).get("remote") or re.search(r"(?m)^sync\.remote\s*:\s*\S", raw_cfg):
         problems.append("config.yaml sets sync.remote")
     if blocks.get("export", {}).get("auto") != "false":
         problems.append("export.auto is not explicitly false")
     if (beads / "issues.jsonl").exists():
         problems.append(".beads/issues.jsonl exists")
     for name in ("config.yaml", "metadata.json"):
-        if re.search(r"(?i)password\s*[:=]\s*\S", (beads / name).read_text(encoding="utf-8")):
+        if re.search(r"""(?i)password["']?\s*[:=]\s*["']?[^\s"',}]""", (beads / name).read_text(encoding="utf-8")):
             problems.append(f".beads/{name} carries a password")
-    remotes = runner(["bd", "dolt", "remote", "list"], cwd=root, env=env)
-    names = [ln.split()[0] for ln in remotes.out.splitlines() if re.match(r"^\S+\s+\S+://", ln)]
+    names, listed = dolt_remotes(runner(["bd", "dolt", "remote", "list"], cwd=root, env=env))
+    if not listed:
+        problems.append("could not list Dolt remotes (`bd dolt remote list` failed)")
     if names:
         problems.append(f"Dolt remote(s) configured: {', '.join(names)}")
     test = runner(["bd", "dolt", "test"], cwd=root, env=env, timeout=30)
@@ -476,11 +577,12 @@ def cmd_init(args: argparse.Namespace, runner: Runner = run) -> Report:
         rep.next.append("join the tailnet (`tailscale status`), then rerun")
         rep.rc = 3
         return rep
+    if args.dry_run:
+        rep.add("credentials", "present" if stored_password() else "missing (a real run fetches them from Bitwarden)")
+        rep.add("dry-run", "would initialize" if fresh else "would repair")
+        return rep
     password = ensure_password(root, rep, runner)
     if not password:
-        return rep
-    if args.dry_run:
-        rep.add("dry-run", "would initialize" if fresh else "would repair")
         return rep
     env = {**os.environ, FNOX_KEY: password, "BD_NON_INTERACTIVE": "1"}
 
@@ -494,19 +596,14 @@ def cmd_init(args: argparse.Namespace, runner: Runner = run) -> Report:
             tail = ((got.err or got.out).strip().splitlines() or ["no output"])[-1]
             rep.add("error", "bd init failed: " + tail[:300])
             rep.rc = 1
+            undo_bd_commits(root, head, rep, runner)
+            if re.search(r"(?i)access denied|authentication", got.err + got.out):
+                refresh_password(root, password, rep, runner)
             return rep
-    remotes = runner(["bd", "dolt", "remote", "list"], cwd=root, env=env)
-    for line in remotes.out.splitlines():
-        if re.match(r"^\S+\s+\S+://", line):
-            runner(["bd", "dolt", "remote", "remove", line.split()[0]], cwd=root, env=env)
-            rep.add("dolt-remote", f"removed {line.split()[0]} (bd init points it at the git remote)")
-    # bd commits on the current branch by itself, at init and again when a
-    # remote is removed. Take those commits back (files stay staged) so the
-    # change lands by the repository's own process. Only bd's commits qualify.
-    subjects = runner(["git", "log", "--format=%s", f"{head}..HEAD"], cwd=root).out.splitlines() if head else []
-    if subjects and all(s.startswith(BD_COMMIT_PREFIXES) for s in subjects):
-        runner(["git", "reset", "--soft", head], cwd=root)
-        rep.add("bd-auto-commits", f"{len(subjects)} undone (files left staged)")
+    for name in dolt_remotes(runner(["bd", "dolt", "remote", "list"], cwd=root, env=env))[0]:
+        runner(["bd", "dolt", "remote", "remove", name], cwd=root, env=env)
+        rep.add("dolt-remote", f"removed {name} (bd init points it at the git remote)")
+    undo_bd_commits(root, head, rep, runner)
 
     cfg = beads / "config.yaml"
     write(cfg, privatize_config(cfg.read_text(encoding="utf-8"), HOST, PORT, database))
@@ -524,8 +621,13 @@ def cmd_init(args: argparse.Namespace, runner: Runner = run) -> Report:
         write(doc, upsert_marked(old, doc_block(stored_prefix, database)))
     tracked = [".beads/.gitignore", ".beads/README.md", ".beads/config.yaml", ".beads/metadata.json",
                ".gitignore", *[d.name for d in docs]]
-    runner(["git", "add", "--", *tracked], cwd=root)
-    rep.add("files", "staged, not committed: " + " ".join(tracked))
+    tracked = [t for t in tracked if (root / t).is_file()]
+    staged = runner(["git", "add", "--", *tracked], cwd=root)
+    if staged.rc == 0:
+        rep.add("files", "staged, not committed: " + " ".join(tracked))
+    else:
+        rep.add("files", "written but NOT staged (git add failed): " + " ".join(tracked))
+        rep.rc = 1
 
     count = runner(["bd", "sql", "--csv", "SELECT COUNT(*) FROM issues"], cwd=root, env=env).out.split()
     issues = int(count[-1]) if count and count[-1].isdigit() else 0
@@ -535,6 +637,8 @@ def cmd_init(args: argparse.Namespace, runner: Runner = run) -> Report:
     else:
         rep.add("issues", issues)
     verify(root, rep, runner, env)
+    if "connection: FAILED" in rep.lines:
+        refresh_password(root, password, rep, runner)
     if rep.rc == 0:
         rep.next.append("commit the staged files on a branch by this repo's process (never the credentials file)")
         if fresh and not issues:
@@ -633,7 +737,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         command = (payload.get("tool_input") or {}).get("command", "")
         if "bd" not in command:
             return 0
-        allow, reason = evaluate_guard(command, find_project(hook_cwd(payload)) is not None)
+        cwd = hook_cwd(payload)
+        roots = [r for r in (find_project(d) for d in command_dirs(command, cwd)) if r is not None]
+        allow, reason = evaluate_guard(command, bool(roots), cwd, roots[0] if roots else None)
         if not allow:
             print(f"irl-beads: blocked. {reason}", file=sys.stderr)
             return 2
