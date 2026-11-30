@@ -20,12 +20,14 @@ import argparse
 import hashlib
 import json
 import re
-import shutil
 import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
 from typing import Iterable, Sequence
+
+sys.path.insert(0, str(Path(__file__).parent))
+from irl_beads import find_exe  # noqa: E402
 
 CHUNK_BYTES = 60_000
 SECRET_RE = re.compile(
@@ -40,7 +42,9 @@ STATUSES = {"open", "closed"}
 
 
 def sh(cmd: Sequence[str], cwd: Path | None = None, timeout: int = 180) -> tuple[int, str]:
-    exe = shutil.which(cmd[0]) or cmd[0]
+    exe = find_exe(cmd[0], cwd)
+    if exe is None:
+        return 127, ""
     try:
         p = subprocess.run([exe, *cmd[1:]], cwd=cwd, timeout=timeout, capture_output=True,
                            text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
@@ -231,7 +235,7 @@ def cmd_digest(args: argparse.Namespace) -> int:
     commits = parse_commits(log)
     blocks += render_units(commits)
     prs = []
-    if shutil.which("gh"):
+    if find_exe("gh", root):
         rc, raw = sh(["gh", "pr", "list", "--state", "all", "--limit", "1000", "--json",
                       "number,title,state,createdAt,mergedAt,closedAt,body"], cwd=root)
         prs = json.loads(raw) if rc == 0 and raw.strip() else []

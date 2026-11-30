@@ -232,7 +232,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv(ib.FNOX_KEY, "s3cret")
     monkeypatch.setattr(ib, "reachable", lambda *a, **k: True)
-    monkeypatch.setattr(ib.shutil, "which", lambda name: name)
+    monkeypatch.setattr(ib, "find_exe", lambda name, cwd=None: name)
     (tmp_path / "CLAUDE.md").write_text("# Demo\n", encoding="utf-8")
     return tmp_path
 
@@ -299,3 +299,35 @@ class TestInit:
         rep = ib.Report()
         ib.verify(project, rep, fake)
         assert rep.rc == 1 and "issues.jsonl" in rep.render() and "Dolt remote" in rep.render()
+
+
+class TestFindExe:
+    def test_refuses_a_program_planted_in_the_working_directory(
+            self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        planted = tmp_path / "repo"
+        safe = tmp_path / "bin"
+        for d in (planted, safe):
+            d.mkdir()
+        for d in (planted, safe):
+            for name in ("fakebd", "fakebd.exe"):
+                f = d / name
+                f.write_text("", encoding="utf-8")
+                f.chmod(0o755)
+        monkeypatch.chdir(planted)
+        monkeypatch.setenv("PATHEXT", ".EXE")
+        monkeypatch.setenv("PATH", ib.os.pathsep.join([".", str(planted), str(safe)]))
+        found = ib.find_exe("fakebd")
+        assert found and Path(found).resolve().parent == safe.resolve()
+        monkeypatch.setenv("PATH", ib.os.pathsep.join([".", str(planted)]))
+        assert ib.find_exe("fakebd") is None
+
+    def test_refuses_a_program_inside_the_target_directory(
+            self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        for name in ("fakebd", "fakebd.exe"):
+            (repo / name).write_text("", encoding="utf-8")
+            (repo / name).chmod(0o755)
+        monkeypatch.setenv("PATHEXT", ".EXE")
+        monkeypatch.setenv("PATH", str(repo))
+        assert ib.find_exe("fakebd", repo) is None

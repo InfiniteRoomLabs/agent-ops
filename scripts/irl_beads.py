@@ -61,10 +61,36 @@ class Result:
     err: str = ""
 
 
+def find_exe(name: str, cwd: Path | None = None) -> str | None:
+    """Resolve a program from PATH only. Windows searches the current directory
+    first, so a repository could plant its own `bd.exe` or `git.exe`; anything
+    that resolves inside the working directory (or the directory a command is
+    about to run in) is refused."""
+    os.environ.setdefault("NoDefaultCurrentDirectoryInExePath", "1")
+    banned = {Path.cwd().resolve()} | ({Path(cwd).resolve()} if cwd else set())
+    entries = []
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        if entry.strip() in ("", "."):
+            continue
+        try:
+            resolved = Path(entry).resolve()
+        except OSError:
+            continue
+        if not any(resolved == b or b in resolved.parents for b in banned):
+            entries.append(entry)
+    found = shutil.which(name, path=os.pathsep.join(entries))
+    if not found:
+        return None
+    where = Path(found).resolve()
+    return None if any(b in where.parents for b in banned) else found
+
+
 def run(cmd: Sequence[str], cwd: Path | None = None, env: dict | None = None,
         timeout: int = 120) -> Result:
     """Run a command; never raises, never echoes."""
-    exe = shutil.which(cmd[0]) or cmd[0]
+    exe = find_exe(cmd[0], cwd)
+    if exe is None:
+        return Result(127, "", f"{cmd[0]} not found on PATH")
     try:
         p = subprocess.run([exe, *cmd[1:]], cwd=cwd, env=env, timeout=timeout,
                            capture_output=True, text=True, encoding="utf-8",
@@ -440,7 +466,7 @@ def cmd_init(args: argparse.Namespace, runner: Runner = run) -> Report:
             return rep
         database = meta.get("dolt_database", database)
     rep.add("project", f"{root.name} (database {database}, prefix {prefix if fresh else 'as stored'})")
-    if not shutil.which("bd"):
+    if not find_exe("bd"):
         rep.add("error", "bd is not on PATH")
         rep.next.append("install beads: `mise use -g github:gastownhall/beads` (or the release binary), then rerun")
         rep.rc = 3
@@ -534,7 +560,7 @@ def cmd_status(_args: argparse.Namespace, runner: Runner = run) -> Report:
     else:
         name = project_names(root, runner)
         rep.add("beads", f"not initialized (would use database {database_name(name)}, prefix {issue_prefix(name)})")
-    rep.add("bd", "on PATH" if shutil.which("bd") else "MISSING")
+    rep.add("bd", "on PATH" if find_exe("bd") else "MISSING")
     rep.add("tailnet", "service reachable" if reachable() else "service NOT reachable")
     rep.add("credentials", "present" if stored_password() else "missing")
     return rep
