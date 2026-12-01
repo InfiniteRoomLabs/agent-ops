@@ -196,6 +196,9 @@ class FakeBd:
         self.existing_issues, self.stored_prefix = existing_issues, stored_prefix
         self.head, self.remotes = "aaa", ["origin"]
         self.settings_ignored = False
+        self.ignored: set[str] = set()
+        self.add_fails = False
+        self.dirty = ""
 
     def __call__(self, cmd, cwd=None, env=None, timeout=120) -> ib.Result:  # noqa: ANN001
         self.calls.append(list(cmd))
@@ -235,7 +238,15 @@ class FakeBd:
         if c.startswith("git ls-remote"):
             return ib.Result(0, "")
         if c.startswith("git check-ignore"):
-            return ib.Result(0 if self.settings_ignored else 1)
+            hit = [p for p in cmd[4:] if p in self.ignored
+                   or (self.settings_ignored and p == ".claude/settings.json")]
+            return ib.Result(0 if hit else 1, "".join(f".gitignore:8:*.json\t{p}\n" for p in hit))
+        if c.startswith("git add"):
+            return ib.Result(1 if self.add_fails else 0, "", "fatal: Unable to create index.lock" if self.add_fails else "")
+        if c == "git branch --show-current":
+            return ib.Result(0, "feat/x\n")
+        if c == "git status --porcelain":
+            return ib.Result(0, self.dirty)
         return ib.Result(0)
 
 
@@ -605,3 +616,58 @@ class TestPrimeHook:
         ib.cmd_init(_args(), FakeBd(project))
         assert ib.session_start_text(project, True) == ""
         assert "no password" in ib.session_start_text(project, False)
+
+
+class TestIgnoredFiles:
+    """A repository that ignores `*.json` must not make a good setup look failed."""
+
+    def test_ignored_file_is_named_with_its_rule_and_the_rest_is_staged(self, project: Path) -> None:
+        fake = FakeBd(project)
+        fake.ignored = {".beads/metadata.json"}
+        rep = ib.cmd_init(_args(), fake)
+        out = rep.render()
+        assert rep.rc == 0, out
+        add = next(c for c in fake.calls if c[:2] == ["git", "add"])
+        assert ".beads/metadata.json" not in add and ".beads/config.yaml" in add and "-f" not in add
+        assert "ignored: .beads/metadata.json (.gitignore:8 *.json); not staged" in out
+        files = next(ln for ln in rep.lines if ln.startswith("files:"))
+        assert "metadata.json" not in files and "config.yaml" in files
+        assert "!.beads/metadata.json" in out and "commit the staged files" in out and "irl_dolt_instances" in out
+
+    def test_ignored_settings_are_a_local_hook_not_a_problem(self, project: Path) -> None:
+        fake = FakeBd(project)
+        fake.settings_ignored = True
+        rep = ib.cmd_init(_args(), fake)
+        assert "this clone only" in rep.render() and "ignored: .claude" not in rep.render() and rep.rc == 0
+
+    def test_a_real_git_add_failure_keeps_gits_message_and_the_next_steps(self, project: Path) -> None:
+        fake = FakeBd(project)
+        fake.add_fails = True
+        rep = ib.cmd_init(_args(), fake)
+        out = rep.render()
+        assert rep.rc == 1 and "index.lock" in out and "stage them yourself" in out and "irl_dolt_instances" in out
+
+    def test_dry_run_names_ignored_files_and_the_branch(self, project: Path) -> None:
+        fake = FakeBd(project)
+        fake.ignored = {".beads/metadata.json"}
+        fake.dirty = " M other.py\n?? scratch/\n"
+        out = ib.cmd_init(_args(dry_run=True), fake).render()
+        assert "would not be staged" in out and "branch: feat/x (2 other change(s)" in out
+        assert not (project / ".beads").exists()
+
+    def test_report_mode_always_exits_zero_and_prints_the_code(self, project: Path, monkeypatch: pytest.MonkeyPatch,
+                                                               capsys: pytest.CaptureFixture[str]) -> None:
+        monkeypatch.setattr(ib, "reachable", lambda *a, **k: False)
+        monkeypatch.setattr(ib, "run", FakeBd(project))
+        monkeypatch.setattr(ib, "git_root", lambda cwd, runner=None: project)
+        monkeypatch.setattr(ib, "project_names", lambda root, runner=None: "xchange-ports")
+        assert ib.main(["init", "--report"]) == 0
+        assert "exit: 3" in capsys.readouterr().out
+        assert ib.main(["init"]) == 3
+
+    def test_ignored_paths_parses_git_output(self, project: Path) -> None:
+        def runner(cmd, cwd=None, env=None, timeout=120):  # noqa: ANN001
+            return ib.Result(0, '.gitignore:8:*.json\t.beads/metadata.json\nsub/.gitignore:2:a:b\t"x y.json"\n')
+        assert ib.ignored_paths(project, ["a"], runner) == {
+            ".beads/metadata.json": ".gitignore:8 *.json", "x y.json": "sub/.gitignore:2 a:b"}
+        assert ib.ignored_paths(project, [], runner) == {}
