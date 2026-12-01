@@ -578,6 +578,44 @@ def ensure_password(root: Path, rep: Report, runner: Runner = run) -> str:
     return ""
 
 
+def ignored_paths(root: Path, paths: Sequence[str], runner: Runner = run) -> dict[str, str]:
+    """{path: the rule that ignores it} for the paths git would refuse to add.
+    Files git already tracks are never reported, whatever the rules say."""
+    if not paths:
+        return {}
+    got = runner(["git", "check-ignore", "-v", "--", *paths], cwd=root)
+    found: dict[str, str] = {}
+    for line in got.out.splitlines():  # <source>:<line>:<pattern><TAB><path>
+        rule, tab, path = line.partition("\t")
+        if tab:
+            source, number, pattern = (rule.split(":", 2) + ["", ""])[:3]
+            found[path.strip().strip('"')] = f"{source}:{number} {pattern}"
+    return found
+
+
+def setup_paths(root: Path) -> list[str]:
+    """Every file the setup writes and means to have in git."""
+    docs = [n for n in ("CLAUDE.md", "AGENTS.md") if (root / n).is_file()] or ["CLAUDE.md"]
+    return [".beads/.gitignore", ".beads/README.md", ".beads/config.yaml", ".beads/metadata.json",
+            ".beads/PRIME.md", ".gitignore", *docs, ".claude/settings.json"]
+
+
+def report_ignored(ignored: dict[str, str], rep: Report, future: bool = False) -> None:
+    for path, rule in ignored.items():
+        if path == ".claude/settings.json":
+            continue  # reported on the session-hook line; a local-only hook is fine
+        rep.add("ignored", f"{path} ({rule}); {'would not be' if future else 'not'} staged")
+        why = " (other clones find the database through it)" if path.endswith("metadata.json") else ""
+        rep.next.append(f"decide whether to track {path}{why}: add `!{path}` to .gitignore and `git add {path}`; "
+                        "this command never forces past an ignore rule")
+
+
+def describe_tree(root: Path, rep: Report, runner: Runner = run) -> None:
+    branch = runner(["git", "branch", "--show-current"], cwd=root).out.strip() or "(detached HEAD)"
+    dirty = [ln for ln in runner(["git", "status", "--porcelain"], cwd=root).out.splitlines() if ln.strip()]
+    rep.add("branch", branch + (f" ({len(dirty)} other change(s) already in the working tree, left untouched)" if dirty else ""))
+
+
 def git_root(cwd: Path, runner: Runner = run) -> Path | None:
     got = runner(["git", "rev-parse", "--show-toplevel"], cwd=cwd)
     return Path(got.out.strip()) if got.rc == 0 and got.out.strip() else None
@@ -615,7 +653,7 @@ def undo_bd_commits(root: Path, head: str, rep: Report, runner: Runner = run) ->
         runner(["git", "reset", "--soft", head], cwd=root)
     else:  # the repository had no commit before bd made its own
         runner(["git", "update-ref", "-d", "HEAD"], cwd=root)
-    rep.add("bd-auto-commits", f"{len(subjects)} undone (files left staged)")
+    rep.add("bd-auto-commits", f"{len(subjects)} undone (their files are staged again below)")
 
 
 def refresh_password(root: Path, password: str, rep: Report, runner: Runner = run) -> None:
@@ -711,8 +749,11 @@ def cmd_init(args: argparse.Namespace, runner: Runner = run) -> Report:
         return rep
     if args.dry_run:
         rep.add("credentials", "present" if stored_password() else "missing (a real run fetches them from Bitwarden)")
+        describe_tree(root, rep, runner)
+        report_ignored(ignored_paths(root, setup_paths(root), runner), rep, future=True)
         rep.add("dry-run", "would initialize" if fresh else "would repair")
         return rep
+    describe_tree(root, rep, runner)
     password = ensure_password(root, rep, runner)
     if not password:
         return rep
@@ -763,20 +804,29 @@ def cmd_init(args: argparse.Namespace, runner: Runner = run) -> Report:
         if merged is not None:
             settings.parent.mkdir(exist_ok=True)
             write(settings, merged)
-        if runner(["git", "check-ignore", "-q", ".claude/settings.json"], cwd=root).rc == 0:
-            rep.add("session-hook", "installed in .claude/settings.json (ignored by git here, so this clone only)")
-        else:
-            tracked.append(".claude/settings.json")
-            rep.add("session-hook", "installed" if merged is not None else "present")
+        tracked.append(".claude/settings.json")
+        hook_state = "installed" if merged is not None else "present"
     except (ValueError, OSError) as exc:
+        hook_state = ""
         rep.add("session-hook", f"NOT installed ({exc}); add `{PRIME_HOOK}` as a SessionStart hook by hand")
+    # One ignored path makes `git add` exit 1 for the whole call, so ask git
+    # first, stage what it will take, and name the rest with the rule. Never -f:
+    # an ignore rule may be protecting private files.
     tracked = [t for t in tracked if (root / t).is_file()]
-    staged = runner(["git", "add", "--", *tracked], cwd=root)
-    if staged.rc == 0:
-        rep.add("files", "staged, not committed: " + " ".join(tracked))
+    ignored = ignored_paths(root, tracked, runner)
+    if hook_state:
+        local = " in .claude/settings.json (ignored by git here, so this clone only)"
+        rep.add("session-hook", hook_state + (local if ".claude/settings.json" in ignored else ""))
+    wanted = [t for t in tracked if t not in ignored]
+    staged = runner(["git", "add", "--", *wanted], cwd=root) if wanted else Result(0)
+    staging_failed = staged.rc != 0
+    if staging_failed:
+        reason = ((staged.err or staged.out).strip().splitlines() or ["no message from git"])[0][:200]
+        rep.add("files", f"written but NOT staged, git add failed ({reason}): " + " ".join(wanted))
+        rep.next.append("stage them yourself: `git add -- " + " ".join(wanted) + "`")
     else:
-        rep.add("files", "written but NOT staged (git add failed): " + " ".join(tracked))
-        rep.rc = 1
+        rep.add("files", "staged, not committed: " + " ".join(wanted))
+    report_ignored(ignored, rep)
 
     count = runner(["bd", "sql", "--csv", "SELECT COUNT(*) FROM issues"], cwd=root, env=env).out.split()
     issues = int(count[-1]) if count and count[-1].isdigit() else 0
@@ -790,6 +840,7 @@ def cmd_init(args: argparse.Namespace, runner: Runner = run) -> Report:
         refresh_password(root, password, rep, runner)
     if rep.rc == 0:
         rep.next.append("commit the staged files on a branch by this repo's process (never the credentials file)")
+        rep.rc = 1 if staging_failed else 0
         if fresh and not issues:
             rep.next.append(f"declare the database for disaster restore: in infra group_vars `irl_dolt_instances` "
                             f"-> beads -> databases add `- {{name: {database}, restoreFrom: \"file:///backups/{database}\"}}`")
@@ -879,6 +930,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     init.add_argument("--prefix")
     init.add_argument("--database")
     init.add_argument("--dry-run", action="store_true")
+    init.add_argument("--report", action="store_true",
+                      help="always exit 0 and print the exit code as a line (for callers that drop output on failure)")
     for name in ("status", "login", "verify", "guard", "session-start"):
         sub.add_parser(name)
     args, _extra = parser.parse_known_args(argv)
@@ -899,6 +952,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(text)
         return 0
     rep = {"init": cmd_init, "status": cmd_status, "login": cmd_login, "verify": cmd_verify}[args.cmd](args)
+    if getattr(args, "report", False):
+        rep.lines.append(f"exit: {rep.rc}")
+        print(rep.render())
+        return 0
     print(rep.render())
     return rep.rc
 

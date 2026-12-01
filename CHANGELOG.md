@@ -5,6 +5,14 @@ All notable changes to the agent-ops marketplace will be documented in this file
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [agency-1.31.2] - 2026-11-30
+
+### Fixed
+- **`/initialize-project-in-irl-beads` no longer reports a good setup as a failed command when the repository ignores one of its files.** In a repository whose `.gitignore` ignores `*.json`, `git add` exited 1 for the whole call because `.beads/metadata.json` was ignored; the script then said none of the seven files were staged (six were), exited 1, withheld every `NEXT:` step, and the non-zero exit made Claude Code drop the command's own instructions. Now `scripts/irl_beads.py init` asks `git check-ignore` first, stages what git will take, and reports each ignored file on an `ignored:` line with the rule that ignores it (`.gitignore:8 *.json`) plus a `NEXT:` step with the exact exception line. It never forces past an ignore rule. An ignored file is not a failure; a `git add` that fails for another reason keeps git's first message in the report and still lists the remaining steps.
+- The command runs the script with the new `--report` flag: the script always exits 0 and prints its exit code as a last line (`exit: 3`), so the report and the command's instructions reach the model in exactly the cases that need attention.
+- `--dry-run` names the files the repository would ignore, and both modes name the current branch and say when the working tree already has other changes (bd commits on whatever branch is checked out; the script undoes those commits there).
+- The `bd-auto-commits` line no longer says "files left staged" just above a `files:` line that could say the opposite.
+
 ## [agency-1.31.1] - 2026-11-30
 
 ### Fixed
