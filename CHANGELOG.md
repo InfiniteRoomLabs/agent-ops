@@ -133,6 +133,7 @@ Claude Code now does most of this itself. Use instead:
 - The beads guard reads PowerShell commands by PowerShell's rules, where a backslash is part of the path. `Set-Location C:\path\repo; bd dolt push` and the `Push-Location` form got past it.
 - The beads guard finds a hop or a push inside `{...}`, behind a flag, a keyword, an assignment or a comment. A directory it cannot read, such as `Set-Location (Join-Path ...)` or `cd $(...)`, counts as the project.
 - The beads guard also starts for `bd.exe`.
+- `version_guard` needs `semver` 3.1.3 or later. Older versions can hang on a crafted version string (in `bump_build()`, which nothing here calls).
 
 ## [agency-1.31.2] - 2026-11-30
 
