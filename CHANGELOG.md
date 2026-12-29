@@ -117,10 +117,10 @@ Claude Code now does most of this itself. Use instead:
 - **A space in the install path no longer blocks every Bash, Edit and Write call.** Hooks start `uv` directly, without a shell that splits the path.
 - A lock-file edit or a commit whose text contains a character outside the Windows code page (a curly quote, for example) is now checked. The hook used to fail while reading its input, which let the call through.
 - A commit is no longer blocked as self-staging because the next line of the command holds `--all` or `-a`, and `git commit-graph` is not mistaken for a commit.
-- The beads guard no longer blocks a document or an issue text that only mentions a `bd` command in a heredoc.
+- The beads guard no longer blocks a document or an issue text that only mentions a `bd` command in a heredoc, unless the same command also runs a script.
 
 ### Security
-- **The git guards recognize global options before the subcommand**: `git -C <dir> commit`, `git -c k=v commit`, `git -p commit` and `git --no-pager commit` were not checked. The commit is judged in the repository its own `-C` or `--git-dir` names, not that of another git command on the same line. A variable set earlier in the command (`WT=<dir>; git -C "$WT" commit`) is filled in. When the directory still cannot be read, the command is allowed and Claude is told that it was not checked.
+- **The git guards recognize global options before the subcommand**: `git -C <dir> commit`, `git -c k=v commit`, `git -p commit` and `git --no-pager commit` were not checked. The commit is judged in the repository its own `-C` or `--git-dir` names, not that of another git command on the same line. A variable set earlier in the command (`WT=<dir>; git -C "$WT" commit`) is filled in. When the directory after `-C` or a `cd` still cannot be read, the command is allowed and Claude is told that it was not checked; the session's repository is no longer judged, or given a CHANGELOG template, in its place.
 - The guards follow `Set-Location`, `Push-Location`, `sl`, `chdir` and `pushd` like `cd`. The git guards also follow the way back: `popd`, `Pop-Location` and `cd -`.
 - `changelog-guard` checks the commit in `git commit ... && git push`; it looked only at the push.
 - The git guards read quotes, escapes and comments by the rules of the shell that runs the command. An apostrophe or an escaped quote in a double-quoted message, or an apostrophe in a comment, no longer hides the commands after it. A subcommand on a continued line, or behind a heredoc tag (`cat <<EOF | git commit -F -`), is recognized.

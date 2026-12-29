@@ -138,7 +138,7 @@ Enable this plugin per repository. In a repository on `main` without a `CHANGELO
 
 The git guards cover the Bash and the PowerShell tool. They start for a command that mentions `git`, and for one Claude Code cannot fully read, such as a command with `$(...)`; other calls start no process. Input a guard cannot read never blocks you.
 
-They read the text of the command, so they catch mistakes and are not a security boundary. They do not see a command that another program runs (`bash -c "..."`, `cmd /c`, `Start-Process`), `git.exe`, or a quoted subcommand (`git "commit"`), and they judge `(cd <dir> && git commit)` in the session's own directory. When the directory after `git -C` cannot be read from the command, they allow the command and tell Claude that it was not checked.
+They read the text of the command, so they catch mistakes and are not a security boundary. They do not see a command that another program runs (`bash -c "..."`, `cmd /c`, `Start-Process`), `git.exe`, a quoted subcommand (`git "commit"`), or a repository named by `GIT_DIR`, and they judge `(cd <dir> && git commit)` in the session's own directory. When the directory after `cd` or `git -C` cannot be read from the command, as in `cd "$(some-command)"`, they allow the command and tell Claude that it was not checked.
 
 version-guard finds common manifests by itself. For more than one version file or another tag prefix, add a `.version-guard.yaml`; [this repository's own](.version-guard.yaml) is an example.
 
@@ -173,7 +173,7 @@ For general engineering workflows (architecture decisions, debugging, incident r
 | `/tmux-session-capture` | Recover terminal context from tmux pane history |
 | Agent `engineering:beads-backfill-analyst` | Turns repository history into candidate issues; `/irl-beads` starts it |
 
-A hook guards the private issue database: `bd` commands that would push or export it into a repository are blocked, in Bash and in PowerShell. It too reads only the text of the command. Unlike the git guards, it blocks the command when it cannot run or cannot read its input, because the database is private.
+A hook guards the private issue database: `bd` commands that would push or export it into a repository are blocked, in Bash and in PowerShell. It too reads only the text of the command. The database is private, so it is stricter than the git guards: it blocks the command when it cannot run or cannot read its input, and it treats a directory it cannot read from the command as the project.
 
 **Temporary: a dispatch log.** A second hook counts how often an agent is started without a `model`. For each call of the Agent tool it appends the date, the agent type and whether `model` was set to `dispatch-log.jsonl` in the plugin's data directory on your machine, and nothing else: no prompt, description, path or session id. It runs in the background and cannot block a call. After about a week of use the counts decide whether a hook should ask for `model`; then the log is removed. Print them from a clone of this repository:
 
