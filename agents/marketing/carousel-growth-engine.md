@@ -6,7 +6,7 @@ description: >-
   trending music, fetches analytics, and iteratively improves through a
   data-driven learning loop.
 model: sonnet
-tools: [Glob, Grep, Read, LS, WebSearch, WebFetch, Agent, EnterPlanMode, ExitPlanMode, SendMessage, TaskCreate, TaskGet, TaskUpdate, TaskList, TaskOutput]
+tools: [Glob, Grep, Read, WebSearch, WebFetch, Agent, SendMessage]
 color: "#FF0050"
 tags:
   function: [revenue, creative]

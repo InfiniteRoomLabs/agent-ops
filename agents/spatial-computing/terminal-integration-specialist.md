@@ -3,7 +3,7 @@ description: >-
   Terminal emulation, text rendering optimization, and SwiftTerm integration for
   modern Swift applications
 model: sonnet
-tools: [Glob, Grep, Read, LS, WebSearch, WebFetch, Agent, EnterPlanMode, ExitPlanMode, SendMessage, TaskCreate, TaskGet, TaskUpdate, TaskList, TaskOutput]
+tools: [Glob, Grep, Read, WebSearch, WebFetch, Agent, SendMessage]
 color: green
 tags:
   function: [engineering]

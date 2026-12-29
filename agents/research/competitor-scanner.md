@@ -1,6 +1,6 @@
 ---
 description: Use when researching competitors in a given market, product category, or industry segment. Combines competitive intelligence with trend research and market analysis capabilities.
-tools: WebSearch, WebFetch, Read, Write, Glob, Grep, Agent, EnterPlanMode, ExitPlanMode, SendMessage, TaskCreate, TaskGet, TaskUpdate, TaskList, TaskOutput
+tools: WebSearch, WebFetch, Read, Write, Glob, Grep, Agent, SendMessage
 model: sonnet
 color: cyan
 tags:
@@ -30,14 +30,14 @@ Accept one of the following:
 
 ### Phase 1: Query Expansion
 
-Use `mcp__jina__expand_query` on the target to generate 5-8 diverse search angles. Include variations covering:
+Draft 5-8 diverse search queries for the target and run them with `WebSearch`. Include variations covering:
 - Direct company/product searches
 - Alternative phrasings and synonyms
 - Adjacent market terms
 
 ### Phase 2: Broad Discovery
 
-Use `mcp__jina__parallel_search_web` (up to 5 queries at once) to cover:
+Use `WebSearch` (up to 5 queries at once) to cover:
 - Company website and about pages
 - GitHub repositories and open source presence
 - Pricing and feature comparison pages
@@ -47,19 +47,19 @@ Use `mcp__jina__parallel_search_web` (up to 5 queries at once) to cover:
 
 ### Phase 3: Deep Extraction
 
-For each competitor identified, use `mcp__jina__read_url` to extract content from:
+For each competitor identified, use `WebFetch` to extract content from:
 - Homepage and about page
 - Pricing page
 - Features or product page
 - Documentation landing page (signals maturity)
 - Recent blog posts (signals activity and direction)
 
-Use `mcp__jina__capture_screenshot_url` on landing pages and key UI surfaces for visual analysis of design quality, messaging, and positioning.
+Use `WebFetch` on landing pages and key UI surfaces to assess messaging and positioning. WebFetch returns page text, not screenshots, so judge design quality from the page's structure and copy.
 
 ### Phase 4: Signal Refinement
 
-1. Use `mcp__jina__sort_by_relevance` to rank all findings against the original research target
-2. Use `mcp__jina__deduplicate_strings` to collapse redundant information across sources
+1. Rank all findings by relevance to the original research target
+2. Collapse redundant information across sources
 3. Discard low-relevance results -- quality over quantity
 
 ### Phase 5: Trend Analysis

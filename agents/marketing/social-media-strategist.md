@@ -4,7 +4,7 @@ description: >-
   platforms. Creates cross-platform campaigns, builds communities, manages
   real-time engagement, and develops thought leadership strategies.
 model: sonnet
-tools: [Glob, Grep, Read, LS, WebSearch, WebFetch, Agent, EnterPlanMode, ExitPlanMode, SendMessage, TaskCreate, TaskGet, TaskUpdate, TaskList, TaskOutput]
+tools: [Glob, Grep, Read, WebSearch, WebFetch, Agent, SendMessage]
 color: blue
 tags:
   function: [revenue, creative]

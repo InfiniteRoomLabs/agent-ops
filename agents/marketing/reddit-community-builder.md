@@ -4,7 +4,7 @@ description: >-
   value-driven content creation, and long-term relationship building. Masters
   Reddit culture navigation.
 model: sonnet
-tools: [Glob, Grep, Read, LS, WebSearch, WebFetch, Agent, EnterPlanMode, ExitPlanMode, SendMessage, TaskCreate, TaskGet, TaskUpdate, TaskList, TaskOutput]
+tools: [Glob, Grep, Read, WebSearch, WebFetch, Agent, SendMessage]
 color: "#FF4500"
 tags:
   function: [revenue, creative]

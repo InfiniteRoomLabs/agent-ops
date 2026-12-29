@@ -1,7 +1,7 @@
 ---
 description: "Identifies and scores potential clients or target market segments using web research, industry analysis, and ICP matching. Builds prioritized prospect lists with company profiles, decision-maker contacts, and buying signal indicators."
 model: sonnet
-tools: [WebSearch, WebFetch, Read, Write, Glob, Grep, Agent, EnterPlanMode, ExitPlanMode, SendMessage, TaskCreate, TaskGet, TaskUpdate, TaskList, TaskOutput]
+tools: [WebSearch, WebFetch, Read, Write, Glob, Grep, Agent, SendMessage]
 color: "#06d6a0"
 tags:
   function: [research, revenue]
@@ -101,14 +101,14 @@ If the ICP is incomplete, request the missing elements before proceeding. Do not
 
 Map the target market to identify where prospects cluster.
 
-1. Use `mcp__jina__expand_query` on the ICP's industry vertical to generate 5-8 search angles covering different facets of the market.
-2. Use `mcp__jina__parallel_search_web` (up to 5 queries at once) to identify:
+1. Draft 5-8 search queries covering different facets of the ICP's industry vertical and run them with `WebSearch`.
+2. Use `WebSearch` (up to 5 queries at once) to identify:
    - Industry directories and company lists
    - Market reports and analyst coverage
    - Trade publications and industry associations
    - Conference attendee and exhibitor lists
    - Funding announcements in the vertical
-3. Use `mcp__jina__read_url` on the most promising directory and list pages to extract company names and basic profiles.
+3. Use `WebFetch` on the most promising directory and list pages to extract company names and basic profiles.
 
 Goal: Build a raw list of 3-5x the target prospect count to allow for filtering and scoring losses.
 
@@ -116,12 +116,12 @@ Goal: Build a raw list of 3-5x the target prospect count to allow for filtering 
 
 For each candidate company on the raw list, build a structured profile.
 
-1. Use `mcp__jina__parallel_search_web` with company-specific queries:
+1. Use `WebSearch` with company-specific queries:
    - "[Company] about team size funding"
    - "[Company] technology stack engineering"
    - "[Company] news announcements 2025 2026"
    - "[Company] reviews G2 Capterra"
-2. Use `mcp__jina__read_url` on the company's homepage, about page, and careers page.
+2. Use `WebFetch` on the company's homepage, about page, and careers page.
 3. Extract and record:
    - Company name and URL
    - Headquarters location
@@ -137,7 +137,7 @@ Cross-reference every data point against at least two sources. If only one sourc
 
 For each profiled company, identify the people who own the buying decision.
 
-1. Use `mcp__jina__search_web` targeting "[Company] [title] LinkedIn" for the roles specified in the ICP's buyer personas (e.g., VP of Engineering, Head of DevOps, CTO).
+1. Use `WebSearch` targeting "[Company] [title] LinkedIn" for the roles specified in the ICP's buyer personas (e.g., VP of Engineering, Head of DevOps, CTO).
 2. Record for each contact:
    - Full name
    - Title and role
@@ -152,12 +152,12 @@ Target 2-3 contacts per company for Tier 1 prospects, 1-2 for Tier 2.
 
 For each profiled company, scan for active buying signals.
 
-1. Use `mcp__jina__parallel_search_web` for:
+1. Use `WebSearch` for:
    - "[Company] hiring [relevant role]" (hiring surge signals)
    - "[Company] funding announcement" (budget signals)
    - "[Company] new [CTO/VP Engineering/relevant title]" (leadership change signals)
    - "[Company] [competitor product] migration" or "[Company] evaluating [product category]" (active buying signals)
-2. Use `mcp__jina__read_url` on the company's careers page to assess hiring volume and technical roles.
+2. Use `WebFetch` on the company's careers page to assess hiring volume and technical roles.
 3. Classify each signal by intent strength using the Behavioral Signals table above.
 4. Record the signal, its source URL, and its date. Signals older than 6 months are flagged as "aging."
 
