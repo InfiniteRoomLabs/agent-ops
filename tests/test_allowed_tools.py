@@ -11,13 +11,6 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = sorted([*ROOT.glob("commands/*.md"), *ROOT.glob("skills/*/SKILL.md")])
-# The agent persona loaders still approve all of Bash; they are due for removal.
-STILL_BARE = {
-    "commands/load-agent.md",
-    "commands/end-agent-session.md",
-    "skills/load-agent/SKILL.md",
-    "skills/end-agent-session/SKILL.md",
-}
 BLANKET = {None, "*", "uv run:*", "uv run *"}
 
 
@@ -34,7 +27,7 @@ def relative(path: Path) -> str:
     return path.relative_to(ROOT).as_posix()
 
 
-@pytest.mark.parametrize("path", [p for p in FILES if relative(p) not in STILL_BARE], ids=relative)
+@pytest.mark.parametrize("path", FILES, ids=relative)
 def test_no_blanket_shell_approval(path: Path) -> None:
     rules, _ = split_file(path)
 
