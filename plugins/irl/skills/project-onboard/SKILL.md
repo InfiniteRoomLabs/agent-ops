@@ -28,7 +28,7 @@ Apply the delta by copying from a fresh clone of `template-repo`; do not hand-au
 - Then bring that `.claude/settings.json` in line with [Plugins and worktrees](#plugins-and-worktrees) below.
 - `mise.toml` (merge into an existing one: keep the repo's tools, add `[tasks.check]` and the `arch:*` tasks) and `scripts/check.sh`, `scripts/arch-gen.sh`, `scripts/redaction-check.sh`.
 - `docs/architecture/` (config + `spec.c4`/`model.c4`/`views.c4`) and `.mcp.json`.
-- `CHANGELOG.md` (Keep a Changelog, `[Unreleased]` on top) and `LICENSE` if missing.
+- `LICENSE` if missing, and `CHANGELOG.md` (Keep a Changelog, `[Unreleased]` on top) if the repo has no changelog. If it keeps one in another file, leave it there and put `changelog: <file>` in `.version-guard.yaml` at the root, so that the guards and `repo-guards:release-prep` use that file.
 - Merge the template's `CLAUDE.md` sections (First run, Toolchain, Working conventions, Architecture, Gotchas) into the repo's own, keeping its project-specific content. Add the thin `AGENTS.md` Codex pointer.
 
 Then `mise run check` green, and `/new-goal-loop` to install the treadmill.
@@ -53,7 +53,7 @@ Then `mise run check` green, and `/new-goal-loop` to install the treadmill.
 ```
 
 - `core` and `repo-guards` are the default. If the file enables `agency@infinite-room-labs`, remove that line unless the owner wants the specialist agents in this repo: they add about 12,000 tokens to every session.
-- Settings alone enable a plugin; they do not install it. Once per clone, run `claude plugin install repo-guards@infinite-room-labs --scope project`, and the same for each other `enabledPlugins` entry (or `--scope user` once for every project). Until then the guards do not run.
+- Settings alone enable a plugin; they do not install it. Once per clone, run `claude plugin install repo-guards@infinite-room-labs --scope project`, and the same for each other `enabledPlugins` entry (or `--scope user` once for every project). Until then the guards do not run, so say in the repo's README that contributors need to install the plugin.
 - `/new-goal-loop` comes from the `workbench` plugin. If it is missing: `claude plugin install workbench@infinite-room-labs --scope user`.
 - `baseRef` makes worktrees start from your local `HEAD` and not from the remote default branch. `.gitignore` covers `.claude/worktrees/`.
 

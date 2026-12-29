@@ -185,6 +185,12 @@ def test_cost_policy_is_not_repeated_on_resume() -> None:
     assert matchers == ["startup|clear|compact"]
 
 
+def test_cost_policy_stays_short() -> None:
+    """Every new session carries this text."""
+    text = (PLUGINS["core"] / "hooks" / "orchestration-cost-policy.md").read_text(encoding="utf-8")
+    assert len(text) < 750
+
+
 # -- start-up cost -----------------------------------------------------------------
 
 

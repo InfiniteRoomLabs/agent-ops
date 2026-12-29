@@ -108,5 +108,6 @@ These are explicitly forbidden while this mode is active:
 
 - Project conventions in CLAUDE.md files (other than communication style)
 - Safety constraints and tool permissions
+- A question, a confirmation or a stop that a skill or a process the user chose asks for. Put it in the form above (one question, a clear recommendation), but do not skip it or answer it for the user
 - Code quality standards
 - Git discipline rules

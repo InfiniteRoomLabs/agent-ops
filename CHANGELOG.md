@@ -30,9 +30,10 @@ Keep this order, so that no repository is without guards in between. If auto-upd
   - `core:` has `orchestration-cost-policy`, the session hook that adds the policy, and the ADHD output style.
   - `repo-guards:` has the changelog, version, commit, format and teammate guards, `release-prep`, `manual-test`, `public-readiness` and `publish-package`.
   - `workbench:` has `new-goal-loop`, `arch-sync`, `likec4-dsl`, `persona-forge`, `prompt-refiner`, `render-mermaid`, `tsdoc`, `dep-audit` and the two web UI automation skills.
-  - `irl:` has `irl-beads`, `initialize-project-in-irl-beads`, `secrets-sync`, `project-onboard`, `tmux-session-capture`, the beads hooks and the agent `irl:engineering:beads-backfill-analyst`.
+  - `irl:` has `irl-beads`, `initialize-project-in-irl-beads`, `secrets-sync`, `project-onboard`, `tmux-session-capture`, the beads hooks and the agents `irl:engineering:beads-backfill-analyst` and `irl:engineering:entropy`.
   - `agency:` keeps every other agent under its old name.
-- No plugin installs or needs another. A skill that uses a part of another plugin says what to do without it: `secrets-sync` works without the Entropy agent, `release-prep` without Reality Checker, `public-readiness` without the OSS health checker.
+- No plugin installs or needs another. `core`, `repo-guards`, `workbench` and `agency` do not name each other or the homelab; only `irl` does.
+- **The agents in `agency` no longer know the Infinite Room Labs homelab.** The debugger, incident response, integration, database and platform agents read the namespace, addresses, services and domains from the repository's `CLAUDE.md` and docs. The facts are in a new skill, `irl:irl-stack`.
 - `project-onboard` and the documented settings enable `core` and `repo-guards` in a repository, not `agency`.
 - `new-agent` is no longer shipped. It only made sense inside this repository, where it is now a project skill.
 - The five plugins share one version, and each gets its own tag, such as `core--v2.0.0`. Changelog headings no longer have the `agency-` prefix.
@@ -68,6 +69,9 @@ Claude Code now does most of this itself. Use instead:
 - **`publish-package`, `release-prep`, `secrets-sync` and `project-onboard` run only when you type them** (`disable-model-invocation`). Asking in plain words no longer starts them.
 - **More goes through the normal permission prompt.** `publish-package` pre-approves read-only checks only, so publish, tag and push ask first. `render-mermaid` and `/initialize-project-in-irl-beads` pre-approve their own script, not all of Bash or everything run through `uv`. `arch-sync` and `irl-beads` pre-approve named commands only, so beads writes and setup now prompt.
 - **Every agent's tool list names only tools an agent can use.** Ten names that did nothing (`LS`, `EnterPlanMode`, `ExitPlanMode`, `TaskOutput`, `TeamCreate`, `TeamDelete`, `TaskCreate`, `TaskGet`, `TaskUpdate`, `TaskList`) are gone. `code-reviewer`, `security-lead`, `reality-checker` and the testing agents gain Bash and Skill, so a reviewer can run `git diff` and a tester can run a test. All of those except `test-strategist` and `qa-triage-lead` no longer have the Agent tool.
+- `release-prep` takes a sign-off from anyone. A "not ready" stops the release, and a "ready" names the version. Without one it goes on; it no longer asks for a certificate.
+- `secrets-sync` always hands the work to the Entropy agent. Every write now needs a dry run and your confirmation; before, the skill and the agent had different rules for that.
+- **No plugin has a default license any more.** `legal-compliance-checker` called Apache 2.0 the house default, `public-readiness` called MIT the safe one. Both now read the repository's license, and ask if there is none.
 - The beads guard blocks the command when it cannot run (`onFailure`, Claude Code 2.1.295) or cannot read its input, because it protects a private database. Its timeout is 15 seconds instead of 5.
 - `teammate-gate` checks only the encoding of the Markdown a teammate wrote. Its checks for `.env` files and agent directories and its TaskCompleted hook are gone, and the `teammate_checks` names `env_files` and `agent_dirs` are ignored. The stop they asked for did not stop anything, and it hid the encoding check. `commit_guard` still blocks a staged `.env`.
 
@@ -76,10 +80,10 @@ Claude Code now does most of this itself. Use instead:
 - `irl`: a temporary dispatch log. It records the date, the agent type and whether `model` was set for each Agent call, in the plugin's data directory, and nothing else. `dispatch_log.py summary` prints the counts.
 - `workbench` and `agency`: eval cases for `claude plugin eval`.
 - The git and beads guards now also check commands run with the PowerShell tool.
-- `changelog-guard` can ask for another file than `CHANGELOG.md`: put `changelog: LOG.md` in the repository's `.version-guard.yaml`. The key was accepted before, but nothing read it.
+- `changelog-guard` can ask for another file than `CHANGELOG.md`: put `changelog: LOG.md` in the repository's `.version-guard.yaml`. The key was accepted before, but nothing read it. `release-prep` and `manual-test` use the same key, and `new-goal-loop` asks at setup which file is the changelog.
 - `tools/set_version.py` writes one version into all five manifests, and `.version-guard.yaml` lists them.
 - CI runs `claude plugin validate --strict` on the marketplace file and on each plugin, with a pinned Claude Code version.
-- Tests for the plugins as a whole. They check every `hooks.json` (launch form, quoting, which tool calls start each hook, and that each script exists), testing standard S1 (every script has a test file), that no plugin refers to a file outside its folder, that `core` contains no Python, that the versions agree and have a changelog heading, and that links and full names resolve.
+- Tests for the plugins as a whole. They check every `hooks.json` (launch form, quoting, which tool calls start each hook, and that each script exists), testing standard S1 (every script has a test file), that no plugin refers to a file outside its folder, that only `irl` names another plugin or the homelab, that `core` contains no Python, that the versions agree and have a changelog heading, and that links and full names resolve.
 - `CONTRIBUTING.md` explains how to run a plugin from your working tree with `claude --plugin-dir`.
 
 ### Changed
@@ -88,11 +92,12 @@ Claude Code now does most of this itself. Use instead:
 - Advice on allowed calls now reaches Claude, as `additionalContext`: the warning after `git add` of a path that is usually ignored (at most ten lines), version advice, and formatter results. Before, it went to stderr, which Claude never sees when a hook succeeds.
 - `version_guard` mentions missing version tags only on release commits, and no longer says "BLOCKED" when manifest versions disagree on a commit it allows.
 - The orchestration cost policy is not added again when a session is resumed.
-- **Goal loop (`new-goal-loop`).** Each review lane writes its full report once, to its report file, and answers with the verdict, blocking findings and path; the `SendMessage` copy is gone. Lanes are dispatched without `name:`, so they run as subagents rather than teammates. The kick-off line carries a turn limit (`or stop after N turns`). The Haiku warning applies to Haiku 4.5 only.
-- `orchestration-cost-policy` covers effort levels, forks and passing a model to `Explore`.
+- **Goal loop (`new-goal-loop`).** Each review lane writes its full report once, to its report file, and answers with the verdict, blocking findings and path; the `SendMessage` copy is gone. Lanes are dispatched without `name:`, so they run as subagents rather than teammates. The kick-off line carries a turn limit (`or stop after N turns`). The Haiku warning applies to Haiku 4.5 only. The history scrub and the commit rules are described as work and reasons, so the loop is complete without any other plugin.
+- `orchestration-cost-policy` covers effort levels, forks and passing a model to `Explore`. A process you chose, with its own review gate or model table, takes precedence over it.
+- The Jira agent uses the repository's own branch and commit format where there is one.
 - `trend-watch`, `market-scan` and the agents `competitor-scanner`, `lead-finder` and `tech-evaluator` use WebSearch and WebFetch instead of tools the plugin does not ship.
 - `web-ui-automation-survey`, `web-ui-automation-components`, `likec4-dsl` and `manual-test` put their safety rules and index near the top and say to invoke the skill again after compaction.
-- The ADHD output style describes its checklist without naming a task tool.
+- The ADHD output style describes its checklist without naming a task tool. It no longer skips a question, a confirmation or a stop that a skill asks for.
 - Agents no longer claim to remember earlier runs; they keep no memory between them.
 - The README lists the agents by the name you call them with. The old catalog had some that do not exist and missed others.
 - The install instructions add the marketplace first, so they work on a machine that has never seen it. They also say that a repository's `enabledPlugins` does not install a plugin.
@@ -128,6 +133,7 @@ Claude Code now does most of this itself. Use instead:
 - The beads guard reads PowerShell commands by PowerShell's rules, where a backslash is part of the path. `Set-Location C:\path\repo; bd dolt push` and the `Push-Location` form got past it.
 - The beads guard finds a hop or a push inside `{...}`, behind a flag, a keyword, an assignment or a comment. A directory it cannot read, such as `Set-Location (Join-Path ...)` or `cd $(...)`, counts as the project.
 - The beads guard also starts for `bd.exe`.
+- `version_guard` needs `semver` 3.1.3 or later. Older versions can hang on a crafted version string (in `bump_build()`, which nothing here calls).
 
 ## [agency-1.31.2] - 2026-11-30
 

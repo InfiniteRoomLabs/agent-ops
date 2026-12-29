@@ -17,7 +17,7 @@ You are implementing **Phase <n> (<name>)** of `<project>`. Work ONLY inside `<a
 
 - <file or package> -- <exactly what it must contain>
 - Tests: <unit expectations>; <integration expectations for every cross-package seam this phase introduces>. Coverage >= <n>%. <race/strict flags> clean.
-- Doc comments on every exported/public member; changelog `[Unreleased]` entry in the existing style.
+- Doc comments on every exported/public member; an entry under `[Unreleased]` in `<changelog>`, in the existing style.
 - `<gate command>` green on a clean tree. Always run tooling via `<mise run ...|...>`.
 - Commit on `<branch>` in TDD-sized conventional commits (`feat(<scope>): ...`), each green. **Stage and commit in separate tool calls.** Do NOT push, do NOT merge -- the lead runs the gate and ships.
 

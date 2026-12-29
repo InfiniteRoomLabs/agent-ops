@@ -1,5 +1,5 @@
 # /// script
-# dependencies = ["semver>=3"]
+# dependencies = ["semver>=3.1.3"]
 # ///
 """Write one version into every plugin manifest; the plugins share a version.
 

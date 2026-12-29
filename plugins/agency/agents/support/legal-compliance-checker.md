@@ -79,19 +79,19 @@ Every Statement of Work must include these legal sections:
 
 ### Open-Source License Selection
 
-IRL uses **Apache 2.0** as the default license for all open-source projects. Guidance for when other licenses apply:
+Read the repository's license first: the `LICENSE` file, or the `license` field of its package manifest. A project that has one keeps it, unless the user asks to change it. If it has none, ask the user; there is no default. Guidance for the choice:
 
 | License | When to Use | Key Characteristics |
 |---------|-------------|---------------------|
-| **Apache 2.0** (IRL default) | Libraries, tools, frameworks, SDKs | Permissive; includes patent grant; allows commercial use; requires attribution; compatible with most other licenses |
+| **Apache 2.0** | Libraries, tools, frameworks, SDKs | Permissive; includes patent grant; allows commercial use; requires attribution; compatible with most other licenses |
 | **MIT** | Small utilities, examples, starter templates | Maximally permissive; no patent grant; minimal legal text; easy adoption |
 | **AGPL-3.0** | SaaS products where you want copyleft protection | Network copyleft; modifications must be shared even for network use; prevents proprietary forks of hosted services |
 
 Decision criteria:
-- Default to Apache 2.0 unless there is a specific reason not to
-- Use MIT only for trivial or educational code where the patent grant is unnecessary
-- Use AGPL when the project is a hosted service and you want to ensure modifications remain open
-- Never mix AGPL dependencies into Apache 2.0 projects without legal review
+- Apache 2.0 when an explicit patent grant matters: libraries and tools that companies build on
+- MIT when a short, familiar text matters more than the patent grant
+- AGPL when the project is a hosted service and you want to ensure modifications remain open
+- Never mix AGPL dependencies into a permissively licensed project (MIT, Apache 2.0, BSD) without legal review
 - Always include a LICENSE file at the repository root and SPDX identifiers in source files
 
 ## Critical Rules You Must Follow

@@ -1,5 +1,5 @@
 # /// script
-# dependencies = ["semver>=3", "pyyaml>=6"]
+# dependencies = ["semver>=3.1.3", "pyyaml>=6"]
 # ///
 """Guard against version mismatches between manifests, tags, and CHANGELOG.
 

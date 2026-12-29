@@ -106,7 +106,7 @@ Split the 487-line UserService into 3 focused service modules following the sing
 
 ```
 ## Goal
-Brainstorm and plan the complete infrastructure stack for Infinite Room Labs, covering CI/CD, observability, company website hosting, and IaC structure. Research existing ideas and infra conventions before proposing a plan.
+Brainstorm and plan the complete infrastructure stack for the company, covering CI/CD, observability, company website hosting, and IaC structure. Research existing ideas and infra conventions before proposing a plan.
 
 ## Work Streams
 
