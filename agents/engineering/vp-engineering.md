@@ -5,7 +5,7 @@ tools: Glob, Grep, Read, Write, Edit, Bash, Agent, SendMessage, TaskStop
 color: magenta
 tags:
   function: [engineering]
-  scenario: [infrastructure, standards, devops-team]
+  scenario: [infrastructure, standards]
   custom: [leadership, coordination, conventions, org-chart]
 ---
 

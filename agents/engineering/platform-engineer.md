@@ -5,7 +5,7 @@ tools: Glob, Grep, Read, Write, Edit, Bash, Agent, SendMessage
 color: green
 tags:
   function: [engineering]
-  scenario: [platform, cloudflare, devops-team]
+  scenario: [platform, cloudflare]
   custom: [cloudflare, dns, cdn, domains, org-chart]
 ---
 

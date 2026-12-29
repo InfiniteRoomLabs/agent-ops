@@ -5,7 +5,7 @@ tools: Glob, Grep, Read, Agent, SendMessage
 color: white
 tags:
   function: [engineering]
-  scenario: [infrastructure, support, devops-team]
+  scenario: [infrastructure, support]
   custom: [intern, junior, scaffolding, research, org-chart]
 ---
 

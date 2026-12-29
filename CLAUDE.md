@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Is
 
-Infinite Room Labs AI Agency -- a single Claude Code plugin providing 156+ specialized agents with NEXUS multi-agent orchestration. It is the company's open-source toolkit for running the business through AI agent teams.
+Infinite Room Labs AI Agency -- a single Claude Code plugin providing 156 specialized agents, guardrail hooks, and reusable workflows. It is the company's open-source toolkit for running the business through AI agent teams.
 
 ## Repository Structure
 
@@ -12,8 +12,8 @@ Single plugin: `infinite-room-labs@agency`. All components live at the repo root
 
 ```
 .claude-plugin/plugin.json        # plugin manifest with agent directory declarations
-agents/                            # 156+ agent definitions organized by division
-  core/                            # CEO, Orchestrator, Reality Checker
+agents/                            # 156 agent definitions organized by division
+  core/                            # CEO, Reality Checker
   engineering/                     # CTO, VP Eng, DevOps chain, Entropy (secrets) + imported specialists
   design/                          # UI, UX, brand, visual specialists
   marketing/                       # Growth, content, social media, SEO specialists
@@ -27,12 +27,7 @@ agents/                            # 156+ agent definitions organized by divisio
   spatial-computing/               # XR, visionOS, Metal, immersive specialists
   game-development/                # Unity, Unreal, Godot, Roblox, narrative design
   specialized/                     # Cross-cutting: compliance, blockchain, data, MCP
-skills/                            # 34 user-invocable workflows
-  nexus/                           # Full multi-agent orchestration (replaces devops-team)
-  nexus-sprint/                    # 2-6 week feature/MVP builds
-  nexus-micro/                     # 1-5 day tasks with pre-built runbooks
-  load-agent/                      # SUMMON agent persona loading
-  end-agent-session/               # SUMMON session teardown
+skills/                            # 19 user-invocable workflows
   new-agent/                       # Agent scaffolding
   project-onboard/                 # Repository onboarding
   prompt-refiner/                  # Prompt improvement workflow
@@ -42,30 +37,16 @@ skills/                            # 34 user-invocable workflows
   irl-beads/                       # beads (bd) on the homelab Dolt service: setup, repair, backfill
   web-ui-automation-survey/        # Read-only live-app survey -> automation report
   web-ui-automation-components/    # Survey report -> typed Puppeteer components
-  architecture/ code-review/ debug/ deploy-checklist/ documentation/
-  incident-response/ standup/ system-design/ tech-debt/ testing-strategy/
-                                   # Engineering pack (vendored from Anthropic's
-                                   # `engineering` Cowork plugin v1.2.0; links to
-                                   # CONNECTORS.md at repo root)
-commands/                          # 7 slash commands
-  find-agent.md                    # Tag-based agent/skill/command search
-  load-agent.md                    # Agent loading command
-  end-agent-session.md             # Session cleanup
+commands/                          # 4 slash commands
+  arch-sync.md                     # Reconcile the LikeC4 model with the code
   publish-package.md               # Package publishing workflow
   trend-watch.md                   # Trend monitoring
   initialize-project-in-irl-beads.md  # Script-run beads setup on the homelab Dolt service
-hooks/hooks.json                   # SessionStart, PreCompact, PreToolUse hooks
+hooks/hooks.json                   # SessionStart, PreToolUse, PostToolUse, TeammateIdle hooks
 scripts/
-  summon.py                        # Agent discovery & session state CLI
   changelog-guard.py               # Commit protection for CHANGELOG
   irl_beads.py                     # beads setup/verify/login + guard and SessionStart hooks (stdlib only)
   irl_beads_history.py             # history digest -> chunks, candidates -> `bd import`
-strategy/                          # NEXUS reference material
-  nexus-strategy.md                # Full orchestration doctrine
-  playbooks/                       # Phase 0-6 playbooks
-  coordination/                    # Handoff templates, activation prompts
-  runbooks/                        # Scenario-specific execution guides
-registry.yaml                     # Master index of all components
 ```
 
 ## Agent Frontmatter Schema
@@ -89,19 +70,9 @@ tags:
 
 | Tier | Use Case | Agents |
 |------|----------|--------|
-| opus | Executives, orchestrators, final quality gates | CEO, CTO, VP Eng, Orchestrator, Reality Checker |
+| opus | Executives and final quality gates | CEO, CTO, VP Eng, Reality Checker |
 | sonnet | Mid-level specialists (default for most agents) | Engineers, designers, marketers, analysts |
 | haiku | Simple tasks, research, validation | Interns, basic lookups |
-
-## NEXUS Orchestration
-
-NEXUS replaces the old `/devops-team` skill with universal multi-agent orchestration:
-
-| Mode | Skill | Agents | Timeline | Use Case |
-|------|-------|--------|----------|----------|
-| Full | `/nexus` | All | 12-24 weeks | Complete product lifecycle |
-| Sprint | `/nexus-sprint` | 15-25 | 2-6 weeks | Feature/MVP builds |
-| Micro | `/nexus-micro` | 5-10 | 1-5 days | Specific tasks (bug fix, campaign, audit) |
 
 ## Tagging Convention
 
@@ -115,8 +86,7 @@ Use the `new-agent` skill, or manually:
 
 1. Create the file in the correct division directory under `agents/`
 2. Include YAML frontmatter with `description`, `model`, `tools`, `color`, and `tags`
-3. Update `registry.yaml` at the repo root
-4. If adding a new division, update the `agents` array in `.claude-plugin/plugin.json`
+3. If adding a new division, update the `agents` array in `.claude-plugin/plugin.json`
 
 ## Notable Engineering Agents
 

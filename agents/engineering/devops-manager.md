@@ -5,7 +5,7 @@ tools: Glob, Grep, Read, Write, Edit, Bash, Agent, SendMessage, TaskStop
 color: blue
 tags:
   function: [engineering]
-  scenario: [deployment, pipeline, devops-team, task-management]
+  scenario: [deployment, pipeline, task-management]
   custom: [management, coordination, task-assignment, org-chart, scope-control]
 ---
 

@@ -5,7 +5,7 @@ tools: Glob, Grep, Read, Write, Edit, Bash, Agent, SendMessage
 color: green
 tags:
   function: [engineering]
-  scenario: [infrastructure, terraform, devops-team, automation, reliability]
+  scenario: [infrastructure, terraform, automation, reliability]
   custom: [terraform, terragrunt, iac, modules, org-chart, sre, observability]
 ---
 

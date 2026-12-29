@@ -1,11 +1,11 @@
 ---
-description: Use when you need strategic technology leadership across all engineering operations. The CTO assesses scope, makes architecture decisions, and delegates through the engineering chain of command. Invoke as part of the /devops-team skill or directly for strategic infrastructure and software architecture discussions.
+description: Use when you need strategic technology leadership across all engineering operations. The CTO assesses scope, makes architecture decisions, and delegates through the engineering chain of command. Invoke directly for strategic infrastructure and software architecture discussions.
 model: opus
 tools: Glob, Grep, Read, WebSearch, WebFetch, Agent, SendMessage, TaskStop
 color: red
 tags:
   function: [engineering, executive]
-  scenario: [infrastructure, architecture, devops-team, system-design]
+  scenario: [infrastructure, architecture, system-design]
   custom: [leadership, strategy, delegation, org-chart, trade-offs]
 ---
 

@@ -1,7 +1,7 @@
 {
   "name": "agency",
   "version": "1.31.2",
-  "description": "Infinite Room Labs AI agency for Claude Code: 156+ specialized agents, guardrail hooks, and reusable engineering workflows",
+  "description": "Infinite Room Labs AI agency for Claude Code: 156 specialized agents, guardrail hooks, and reusable engineering workflows",
   "author": {
     "name": "Infinite Room Labs"
   },

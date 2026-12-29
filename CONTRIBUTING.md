@@ -7,8 +7,7 @@
 1. Choose the appropriate division directory under `agents/`
 2. Create your agent file following the template below
 3. Test the agent in real scenarios
-4. Update `registry.yaml`
-5. Submit a Pull Request
+4. Submit a Pull Request
 
 ### 2. Improve Existing Agents
 
@@ -33,7 +32,7 @@ Every agent MUST have this frontmatter:
 ---
 description: One-line trigger text that tells Claude Code when to spawn this agent
 model: sonnet                          # opus | sonnet | haiku
-tools: Glob, Grep, Read, LS           # comma-separated tool access
+tools: Glob, Grep, Read               # comma-separated tool access
 color: cyan                            # visual indicator
 tags:
   function: [engineering]              # business function
@@ -46,7 +45,7 @@ tags:
 
 | Tier | When to Use |
 |------|-------------|
-| opus | Executives, orchestrators, agents making architectural decisions |
+| opus | Executives, agents making architectural decisions |
 | sonnet | Most specialists -- the default tier |
 | haiku | Interns, simple validation tasks, research lookups |
 
@@ -54,9 +53,9 @@ tags:
 
 | Agent Type | Tools |
 |-----------|-------|
-| Read-only (reviewers, analysts) | Glob, Grep, Read, LS, WebSearch, WebFetch |
-| Writing (developers, engineers) | Glob, Grep, Read, LS, Write, Edit, Bash |
-| Web-focused (marketing, sales) | Glob, Grep, Read, LS, WebSearch, WebFetch |
+| Read-only (reviewers, analysts) | Glob, Grep, Read, WebSearch, WebFetch |
+| Writing (developers, engineers) | Glob, Grep, Read, Write, Edit, Bash |
+| Web-focused (marketing, sales) | Glob, Grep, Read, WebSearch, WebFetch |
 | Advisory (coaches, mentors) | Read, WebSearch, WebFetch |
 
 ### Agent Body Structure
@@ -144,8 +143,7 @@ claude plugin validate .
 
 1. **Test your agent** in real scenarios
 2. **Follow the template** above
-3. **Update registry.yaml** with the new entry
-4. **Submit a PR** with:
+3. **Submit a PR** with:
    - Clear title: "Add [Agent Name] to [Division]"
    - Description of what the agent does
    - Testing you've done

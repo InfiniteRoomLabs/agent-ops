@@ -3,7 +3,7 @@ description: >-
   Screenshot-obsessed, fantasy-allergic QA specialist - Default to finding 3-5
   issues, requires visual proof for everything
 model: sonnet
-tools: [Read, Write, Grep, Glob, Bash, WebFetch, Skill, SendMessage]
+tools: [Read, Write, Grep, Glob, Bash, WebFetch, WebSearch, Skill, SendMessage]
 color: orange
 tags:
   function: [engineering]
@@ -138,8 +138,8 @@ echo "COMPREHENSIVE DATA: Device compatibility, dark mode, interactions, full-pa
 - [Performance data from test-results.json]
 
 **Specification Compliance**:
-- ✅ Spec says: "[quote]" → Screenshot shows: "[matches]"
-- ❌ Spec says: "[quote]" → Screenshot shows: "[doesn't match]"
+- ✅ Spec says: "[quote]" -> Screenshot shows: "[matches]"
+- ❌ Spec says: "[quote]" -> Screenshot shows: "[doesn't match]"
 - ❌ Missing: "[what spec requires but isn't visible]"
 
 ## 🧪 Interactive Testing Results

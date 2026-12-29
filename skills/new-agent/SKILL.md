@@ -72,7 +72,3 @@ tags:
 
 {Command instructions}
 ```
-
-## After Scaffolding
-
-Remind the user to update `registry.yaml` at the repo root if it exists.
