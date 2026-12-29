@@ -9,8 +9,10 @@ Usage:
   List rules: uv run format_files.py rules  (print the active rule table)
 
 Adding a formatter or block rule:
-  1. Add a Rule(...) entry to RULES below
-  2. That's it -- no hook registration changes needed
+  1. Add a Rule(...) entry to RULES below.
+  2. In hooks/hooks.json, make sure an `if` filter matches each new pattern,
+     once for Edit and once for Write: this script starts only for the files
+     those filters name. tests/test_hooks_config.py fails until they do.
 """
 
 from __future__ import annotations
@@ -24,6 +26,9 @@ from pathlib import Path
 
 import typer
 from pydantic import BaseModel
+
+sys.path.insert(0, str(Path(__file__).parent))
+from _shared.hook_io import print_context, read_stdin  # noqa: E402
 
 app = typer.Typer(
     help="Auto-format edited files and block edits to protected files.",
@@ -127,7 +132,7 @@ def find_rules(file_path: str, action: str) -> list[Rule]:
 def post() -> None:
     """PostToolUse hook: run formatters on the edited file."""
     try:
-        payload = HookPayload.model_validate_json(sys.stdin.read())
+        payload = HookPayload.model_validate_json(read_stdin())
     except Exception:
         raise typer.Exit(0)
 
@@ -135,6 +140,7 @@ def post() -> None:
     if not file_path or not Path(file_path).is_file():
         raise typer.Exit(0)
 
+    notes: list[str] = []
     for rule in find_rules(file_path, "format"):
         binary = rule.command[0]
         if not shutil.which(binary):
@@ -143,13 +149,13 @@ def post() -> None:
         cmd = [arg.replace("{file}", file_path) for arg in rule.command]
         result = subprocess.run(cmd, capture_output=True, text=True)
         if result.returncode == 0:
-            typer.echo(f"[format-files] {binary}: formatted {Path(file_path).name}", err=True)
+            notes.append(f"[format-files] {binary}: formatted {Path(file_path).name}")
         else:
-            typer.echo(
-                f"[format-files] {binary} failed on {Path(file_path).name}: {result.stderr.strip()}",
-                err=True,
+            notes.append(
+                f"[format-files] {binary} failed on {Path(file_path).name}: {result.stderr.strip()}"
             )
 
+    print_context("PostToolUse", notes)
     raise typer.Exit(0)
 
 
@@ -157,7 +163,7 @@ def post() -> None:
 def pre() -> None:
     """PreToolUse hook: block edits to protected files."""
     try:
-        payload = HookPayload.model_validate_json(sys.stdin.read())
+        payload = HookPayload.model_validate_json(read_stdin())
     except Exception:
         raise typer.Exit(0)
 

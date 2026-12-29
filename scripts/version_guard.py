@@ -1,22 +1,28 @@
 # /// script
-# dependencies = ["pydantic>=2", "typer>=0.15", "semver>=3", "pyyaml>=6"]
+# dependencies = ["semver>=3", "pyyaml>=6"]
 # ///
 """Guard against version mismatches between manifests, tags, and CHANGELOG.
 
 Usage:
   Human:  uv run version_guard.py check [--project-dir .]
   Hook:   uv run version_guard.py hook  (reads JSON from stdin)
+
+The hook starts on every git command, so yaml, semver and tomllib are imported
+where they are used: most runs need none of them.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
-from typing import Annotated, Optional
+from typing import TYPE_CHECKING, Any, NamedTuple
+
+if TYPE_CHECKING:
+    import semver
 
 sys.path.insert(0, str(Path(__file__).parent))
 from _shared.dotted import resolve_dotted  # noqa: E402
@@ -29,28 +35,18 @@ from _shared.git_ops import (  # noqa: E402
     runs_git_command,
     stages_at_commit_time,
 )
-from _shared.hook_payload import BashHookPayload  # noqa: E402
+from _shared.hook_io import print_context, read_shell_call  # noqa: E402
 
-import semver
-import typer
-import yaml
-from pydantic import BaseModel, Field
-
-app = typer.Typer(
-    help="Guard against version mismatches on protected branches.",
-    no_args_is_help=True,
-)
-
-# -- Pydantic models --
+# -- Models --
 
 
-class ManifestSpec(BaseModel):
+class ManifestSpec(NamedTuple):
     path: str
     field: str | None = "version"
 
 
-class VersionGuardConfig(BaseModel):
-    manifests: list[ManifestSpec] = Field(default_factory=list)
+class VersionGuardConfig(NamedTuple):
+    manifests: list[ManifestSpec] = []  # never mutated
     protected_branches: str = PROTECTED_BRANCHES_DEFAULT
     strategy: str = "manifest-only"
     changelog: str = "CHANGELOG.md"
@@ -77,13 +73,37 @@ COMMITLINT_GLOBS = [
 ]
 
 
+def _known_strings(raw: Any, model: Any, nullable: str) -> dict[str, Any]:
+    """The keys of `raw` that `model` knows; unknown keys are ignored. Raises
+    ValueError unless each value is a string (or null, for `nullable`)."""
+    if not isinstance(raw, dict):
+        raise ValueError(f".version-guard.yaml: expected a mapping, got {raw!r}")
+    known = {k: v for k, v in raw.items() if k in model._fields and k != "manifests"}
+    for key, value in known.items():
+        if not isinstance(value, str) and not (value is None and key == nullable):
+            raise ValueError(f".version-guard.yaml: {key} must be a string, got {value!r}")
+    return known
+
+
+def parse_config(raw: Any) -> VersionGuardConfig:
+    """Config from the parsed YAML document. A wrong shape raises, which the
+    hook turns into a non-blocking error."""
+    values = _known_strings(raw, VersionGuardConfig, nullable="base_version")
+    manifests = raw.get("manifests", [])
+    if not isinstance(manifests, list):
+        raise ValueError(".version-guard.yaml: manifests must be a list")
+    specs = [ManifestSpec(**_known_strings(m, ManifestSpec, nullable="field")) for m in manifests]
+    return VersionGuardConfig(manifests=specs, **values)
+
+
 def load_config(project_dir: Path) -> VersionGuardConfig:
     """Load config from .version-guard.yaml, with auto-detection fallbacks."""
     config_path = project_dir / ".version-guard.yaml"
 
     if config_path.is_file():
-        raw = yaml.safe_load(config_path.read_text()) or {}
-        config = VersionGuardConfig(**raw)
+        import yaml
+
+        config = parse_config(yaml.safe_load(config_path.read_text()) or {})
     else:
         config = VersionGuardConfig()
 
@@ -91,7 +111,7 @@ def load_config(project_dir: Path) -> VersionGuardConfig:
     if config.strategy == "manifest-only":
         for name in COMMITLINT_GLOBS:
             if (project_dir / name).exists():
-                config.strategy = "conventional"
+                config = config._replace(strategy="conventional")
                 break
 
     return config
@@ -126,10 +146,14 @@ def read_manifest_version(project_dir: Path, spec: ManifestSpec) -> str | None:
     if spec.field is None:
         return text.strip() or None
     if spec.path.endswith(".toml"):
+        import tomllib
+
         data = tomllib.loads(text)
     elif spec.path.endswith(".json"):
         data = json.loads(text)
     elif spec.path.endswith((".yaml", ".yml")):
+        import yaml
+
         data = yaml.safe_load(text)
     else:
         return None
@@ -162,6 +186,8 @@ def get_latest_tag_version(prefix: str = "v", cwd: Path | None = None) -> semver
     tag = get_latest_tag(prefix, cwd)
     if tag is None:
         return None
+    import semver
+
     raw = tag[len(prefix):] if tag.startswith(prefix) else tag
     try:
         return semver.Version.parse(raw)
@@ -225,7 +251,7 @@ def compute_next_version(
 # -- Evaluation result --
 
 
-class EvalResult(BaseModel):
+class EvalResult(NamedTuple):
     allowed: bool
     message: str = ""
 
@@ -283,8 +309,10 @@ def evaluate(
         if not ok:
             if is_release:
                 return EvalResult(allowed=False, message=msg)
-            # Advisory for regular commits
-            return EvalResult(allowed=True, message=msg)
+            # Advisory for regular commits: Claude reads this, so it must not
+            # say the commit was blocked.
+            advice = msg.replace("BLOCKED:", "[version-guard] WARN:", 1)
+            return EvalResult(allowed=True, message=advice)
 
     # Read the manifest version (use first manifest as canonical)
     manifest_version_str = None
@@ -297,8 +325,10 @@ def evaluate(
     # Get latest tag
     latest_tag = get_latest_tag_version(config.tag_prefix, project_dir)
 
-    # No tags: advisory only, never block
+    # No tags: advisory only, never block, and only worth saying at a release
     if latest_tag is None:
+        if not is_release:
+            return EvalResult(allowed=True, message="")
         return EvalResult(
             allowed=True,
             message=(
@@ -307,6 +337,8 @@ def evaluate(
                 f"-m 'Initial version') to enable version tracking."
             ),
         )
+
+    import semver
 
     # --- Tier 2: Conventional commits analysis (opt-in) ---
     if config.strategy == "conventional":
@@ -380,17 +412,7 @@ def evaluate(
 # -- Commands --
 
 
-@app.command()
-def check(
-    project_dir: Annotated[
-        Optional[str],
-        typer.Option("--project-dir", "-d", help="Project root. Defaults to cwd."),
-    ] = None,
-    dry_run: Annotated[
-        bool,
-        typer.Option("--dry-run", help="Show what would happen without blocking."),
-    ] = False,
-) -> None:
+def check(project_dir: str | None = None, dry_run: bool = False) -> int:
     """Check version consistency for the current project."""
     pdir = Path(project_dir) if project_dir else Path.cwd()
     config = load_config(pdir)
@@ -404,37 +426,42 @@ def check(
     )
 
     if result.message:
-        typer.echo(result.message)
+        print(result.message)
 
-    if not result.allowed and not dry_run:
-        raise typer.Exit(1)
-    raise typer.Exit(0)
+    return 1 if not result.allowed and not dry_run else 0
 
 
-@app.command()
-def hook() -> None:
+def hook() -> int:
     """Claude Code PreToolUse hook entry point. Reads JSON from stdin."""
-    payload = BashHookPayload.model_validate_json(sys.stdin.read())
-    cmd = payload.tool_input.command
+    cmd, cwd = read_shell_call()
 
     is_commit = runs_git_command(cmd, "commit")
     is_tag_cmd = runs_git_command(cmd, "tag")
 
     if not is_commit and not is_tag_cmd:
-        raise typer.Exit(0)
+        return 0
 
     # Resolve the repos the git command may target (payload cwd + any `cd
     # <path>` hops or `git -C <path>`), not the hook process cwd. An optional
     # hop (`cd X; git ...`) yields several; each is judged and the stricter
     # result wins.
-    for project_dir in resolve_repo_roots(cmd, payload.cwd):
-        _judge_repo(cmd, project_dir, is_commit=is_commit, is_tag_cmd=is_tag_cmd)
+    advice: list[str] = []
+    for project_dir in resolve_repo_roots(cmd, cwd, "commit|tag"):
+        result = _judge_repo(cmd, project_dir, is_commit=is_commit, is_tag_cmd=is_tag_cmd)
+        if not result.allowed:
+            print(result.message, file=sys.stderr)
+            return 2
+        if result.message:
+            advice.append(result.message)
 
-    raise typer.Exit(0)
+    print_context("PreToolUse", advice)
+    return 0
 
 
-def _judge_repo(cmd: str, project_dir: Path, *, is_commit: bool, is_tag_cmd: bool) -> None:
-    """Judge `cmd` against one candidate repo; exits 2 when it must be blocked."""
+def _judge_repo(
+    cmd: str, project_dir: Path, *, is_commit: bool, is_tag_cmd: bool
+) -> EvalResult:
+    """Judge `cmd` against one candidate repo."""
     config = load_config(project_dir)
     branch = get_current_branch(project_dir)
 
@@ -445,8 +472,7 @@ def _judge_repo(cmd: str, project_dir: Path, *, is_commit: bool, is_tag_cmd: boo
         and stages_at_commit_time(cmd)
         and re.match(config.protected_branches, branch)
     ):
-        typer.echo(STAGING_SEPARATION_MESSAGE.format(guard="version"), err=True)
-        raise typer.Exit(2)
+        return EvalResult(False, STAGING_SEPARATION_MESSAGE.format(guard="version"))
 
     # Extract commit message for release detection.
     # Handles both -m "msg" and HEREDOC patterns (cat <<'EOF' ... EOF).
@@ -479,7 +505,7 @@ def _judge_repo(cmd: str, project_dir: Path, *, is_commit: bool, is_tag_cmd: boo
         if tag_match:
             tag_version = tag_match.group(1)
 
-    result = evaluate(
+    return evaluate(
         config=config,
         project_dir=project_dir,
         commit_message=commit_message,
@@ -488,14 +514,19 @@ def _judge_repo(cmd: str, project_dir: Path, *, is_commit: bool, is_tag_cmd: boo
         branch=branch,
     )
 
-    if result.message:
-        # Both advisory and blocking messages go to stderr —
-        # Claude Code reads stderr from PreToolUse hooks.
-        typer.echo(result.message, err=True)
 
-    if not result.allowed:
-        raise typer.Exit(2)
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    commands = parser.add_subparsers(dest="name", required=True)
+    check_args = commands.add_parser("check", help=check.__doc__)
+    check_args.add_argument("--project-dir", "-d", help="Project root. Defaults to cwd.")
+    check_args.add_argument(
+        "--dry-run", action="store_true", help="Show what would happen without blocking."
+    )
+    commands.add_parser("hook", help=hook.__doc__)
+    args = parser.parse_args(argv)
+    return check(args.project_dir, args.dry_run) if args.name == "check" else hook()
 
 
 if __name__ == "__main__":
-    app()
+    sys.exit(main())

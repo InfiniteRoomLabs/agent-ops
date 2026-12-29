@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import io
 import json
+import subprocess
 import sys
 from pathlib import Path
+from typing import Callable
 
 import pytest
 
@@ -222,32 +225,116 @@ def test_has_js_workspace_evidence_detects_other_monorepo_tools(
     assert commit_guard._has_js_workspace_evidence(git_repo) is True
 
 
-def test_pre_semicolon_hop_also_judges_session_repo(git_repo: Path, tmp_path: Path) -> None:
+# ---------------------------------------------------------------------------
+# Hook entrypoints
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def fire(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> Callable[..., tuple[int, str, str]]:
+    """Run `pre` or `post` on a payload; returns (exit code, stdout, stderr)."""
+
+    def _fire(event: str, command: str, cwd: Path) -> tuple[int, str, str]:
+        payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
+        monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
+        code = commit_guard.main([event])
+        out = capsys.readouterr()
+        return code, out.out, out.err
+
+    return _fire
+
+
+def _stage(repo: Path, *paths: str) -> None:
+    for path in paths:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text("x\n")
+    subprocess.run(
+        ["git", "-C", str(repo), "add", "-f", *paths], check=True, capture_output=True
+    )
+
+
+def _other_repo(tmp_path: Path) -> Path:
+    other = tmp_path / "other repo"
+    other.mkdir()
+    subprocess.run(["git", "-C", str(other), "init"], check=True, capture_output=True)
+    return other
+
+
+def test_pre_semicolon_hop_also_judges_session_repo(git_repo: Path, tmp_path: Path, fire) -> None:
     """`cd X; git commit`: if the cd fails the commit records the SESSION
     repo's index, which stages node_modules/. Both repos are judged and the
     stricter result wins."""
-    import subprocess
+    _stage(git_repo, "node_modules/pkg/index.js")
+    other = _other_repo(tmp_path)
 
-    from typer.testing import CliRunner
+    code, _, err = fire("pre", f'cd "{other}"; git commit -m "x"', git_repo)
 
-    pkg = git_repo / "node_modules" / "pkg"
-    pkg.mkdir(parents=True)
-    (pkg / "index.js").write_text("module.exports = 1;\n")
-    subprocess.run(
-        ["git", "-C", str(git_repo), "add", "-f", "node_modules/pkg/index.js"],
-        check=True,
-        capture_output=True,
-    )
-    other = tmp_path / "other-repo"
-    other.mkdir()
-    subprocess.run(["git", "-C", str(other), "init"], check=True, capture_output=True)
+    assert code == 2
+    assert "node_modules" in err
 
-    payload = {
-        "tool_name": "Bash",
-        "tool_input": {"command": f'cd {other}; git commit -m "x"'},
-        "cwd": str(git_repo),
-    }
-    result = CliRunner().invoke(commit_guard.app, ["pre"], input=json.dumps(payload))
 
-    assert result.exit_code == 2
-    assert "node_modules" in result.output
+def test_pre_judges_the_repo_named_by_dash_c(git_repo: Path, tmp_path: Path, fire) -> None:
+    other = _other_repo(tmp_path)
+    _stage(other, ".env")
+    code, _, err = fire("pre", f'git -C "{other}" commit -m x', git_repo)
+    assert code == 2
+    assert ".env" in err
+
+
+def test_pre_allows_clean_commit_silently(git_repo: Path, fire) -> None:
+    _stage(git_repo, "src/main.py")
+    assert fire("pre", "git commit -m x", git_repo) == (0, "", "")
+
+
+def test_post_warns_claude_in_one_json_object(git_repo: Path, tmp_path: Path, fire) -> None:
+    """Several findings, in more than one repo, still make one JSON object:
+    Claude Code ignores stdout that holds two."""
+    other = _other_repo(tmp_path)
+    _stage(git_repo, ".env", "app.log")
+    _stage(other, "node_modules/a.js")
+
+    code, out, err = fire("post", f'cd "{other}"; git add -f .', git_repo)
+
+    assert (code, err) == (0, "")
+    context = json.loads(out)["hookSpecificOutput"]
+    assert context["hookEventName"] == "PostToolUse"
+    for path in (".env", "app.log", "node_modules/a.js"):
+        assert f"[commit-guard] WARNING: '{path}'" in context["additionalContext"]
+
+
+def test_post_warning_stays_short(git_repo: Path, fire) -> None:
+    _stage(git_repo, *(f"node_modules/{n}.js" for n in range(40)))
+    _, out, _ = fire("post", "git add -f node_modules", git_repo)
+    lines = json.loads(out)["hookSpecificOutput"]["additionalContext"].splitlines()
+    assert len(lines) == commit_guard.MAX_WARNINGS + 1
+    assert lines[-1] == f"[commit-guard] ... and {40 - commit_guard.MAX_WARNINGS} more."
+
+
+@pytest.mark.parametrize("command", ["git add src/main.py", "git status", "ls"])
+def test_post_is_silent_without_findings(git_repo: Path, fire, command: str) -> None:
+    _stage(git_repo, "src/main.py")
+    assert fire("post", command, git_repo) == (0, "", "")
+
+
+@pytest.mark.parametrize("event", ["pre", "post"])
+def test_malformed_payload_never_blocks(
+    event: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("sys.stdin", io.StringIO("not json"))
+    assert commit_guard.main([event]) == 0
+    assert capsys.readouterr().out == ""
+
+
+def test_human_commands(git_repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert commit_guard.main(["check"]) == 0
+    assert capsys.readouterr().out == "No files staged.\n"
+    _stage(git_repo, "ok.py")
+    assert commit_guard.main(["check"]) == 0
+    assert "1 staged file(s) look clean" in capsys.readouterr().out
+    _stage(git_repo, ".env")
+    assert commit_guard.main(["check"]) == 1
+    assert "  - .env (General: .env)" in capsys.readouterr().out
+    assert commit_guard.main(["rules"]) == 0
+    assert "    node_modules/\n" in capsys.readouterr().out
