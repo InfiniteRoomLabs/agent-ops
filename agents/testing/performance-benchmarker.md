@@ -4,7 +4,7 @@ description: >-
   analyzing, and improving system performance across all applications and
   infrastructure
 model: sonnet
-tools: [Read, Write, Edit, Grep, Glob, Bash, WebFetch, Skill, SendMessage]
+tools: [Read, Write, Edit, Grep, Glob, Bash, WebFetch, WebSearch, Skill, SendMessage]
 color: orange
 tags:
   function: [engineering]

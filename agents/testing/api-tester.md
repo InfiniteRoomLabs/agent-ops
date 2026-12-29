@@ -4,7 +4,7 @@ description: >-
   performance testing, and quality assurance across all systems and third-party
   integrations
 model: sonnet
-tools: [Read, Write, Edit, Grep, Glob, Bash, WebFetch, Skill, SendMessage]
+tools: [Read, Write, Edit, Grep, Glob, Bash, WebFetch, WebSearch, Skill, SendMessage]
 color: purple
 tags:
   function: [engineering]
