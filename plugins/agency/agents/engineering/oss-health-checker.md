@@ -44,8 +44,8 @@ Run every check below. For each, assign a status:
 #### CONTRIBUTING.md
 - File exists at repo root or .github/
 
-#### CHANGELOG.md
-- File exists at repo root
+#### Changelog
+- `CHANGELOG.md` exists at repo root, or the repository names another file as its changelog (README, `CLAUDE.md` or a config file)
 - Follows Keep a Changelog format (check for `## [Unreleased]` or `## [x.y.z]` headings)
 
 ### 2. Legal (15 points)
