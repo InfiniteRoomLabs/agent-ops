@@ -1,0 +1,11 @@
+# Read by the repo-guards plugin. The five plugins share one version; set it with
+# tools/set_version.py.
+manifests:
+  - path: plugins/core/.claude-plugin/plugin.json
+  - path: plugins/repo-guards/.claude-plugin/plugin.json
+  - path: plugins/irl/.claude-plugin/plugin.json
+  - path: plugins/workbench/.claude-plugin/plugin.json
+  - path: plugins/agency/.claude-plugin/plugin.json
+# `claude plugin tag` names tags <plugin>--v<version>. All five are tagged
+# together, so one plugin's tags show the latest release.
+tag_prefix: core--v
