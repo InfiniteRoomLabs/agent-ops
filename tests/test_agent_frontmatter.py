@@ -49,10 +49,11 @@ def _tool_names(tools) -> list[str]:
     return [str(t).strip() for t in tools]
 
 
-def test_only_agency_ships_agents_except_for_the_backfill_one() -> None:
+def test_only_agency_ships_agents_except_for_two_homelab_ones() -> None:
     """Agents cost tokens in every session, so the other plugins stay free of them."""
     elsewhere = [p for p in _agent_files() if not p.is_relative_to(PLUGINS["agency"])]
-    assert [p.stem for p in elsewhere] == ["beads-backfill-analyst"]
+    assert [p.stem for p in elsewhere] == ["beads-backfill-analyst", "entropy"]
+    assert all(p.is_relative_to(PLUGINS["irl"]) for p in elsewhere)
     assert len(_agent_files()) > 150
 
 
