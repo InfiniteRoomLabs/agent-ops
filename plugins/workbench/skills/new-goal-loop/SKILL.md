@@ -76,6 +76,35 @@ Copy from `templates/`, fill placeholders, commit before the first `/goal` run:
 - **The model cannot clear a goal.** `/goal clear` is the user's; the blocked clause in Done-when is the lead's only clean exit. Resume is `/goal complete everything in @GOAL.md, or stop after N turns` again; the lead reads `## Blocked on user`, confirms the action landed, empties the section, and continues.
 - To resume after interruption: read `docs/progress.md`, verify `git status --porcelain` and `git log` match its ledger, reconcile before continuing.
 
+## Option: the review gate as a workflow
+
+This plugin also ships the gate as a workflow, `/workbench:review-gate`. It runs the same lanes from the same work orders, writes the same report files and uses the same verdict words: code review, simplification and security together, then QA alone. The manual lanes stay the default. Try the workflow on **one low-risk phase**, by replacing stage 3 of that phase's goal block only.
+
+Before the run, fill the per-phase placeholders in the four lane work orders (or write filled copies). Commit the implementation, then start the workflow with these `args`:
+
+```json
+{
+  "repo": "<absolute repository path>",
+  "phase": "<n, as in docs/phases/<n>/>",
+  "base": "<commit the phase branch started from>",
+  "head": "<commit under review>",
+  "model": "<one tier above the implementer>",
+  "workOrders": {
+    "code-review": "docs/phases/_templates/code-review.md",
+    "simplify": "docs/phases/_templates/simplify.md",
+    "security": "docs/phases/_templates/security.md",
+    "qa": "docs/phases/_templates/qa.md"
+  }
+}
+```
+
+It returns one verdict, `PASS` or `NEEDS WORK`, with each lane's verdict, blocking findings and report path. A lane that returns nothing, or names no report at `docs/phases/<n>/reports/<lane>.md`, has not passed. The lead still opens the report files, triages from them, makes the one fix commit and re-runs the gate with a QA lane dispatched as usual.
+
+- Start it once by hand before an unattended run, so the permission prompt is answered and recorded.
+- Workflows are on paid plans; on Pro they are off until turned on in `/config`. When they are unavailable, use the manual lanes.
+- **Untested: whether `/goal` waits for a running workflow.** It waits for subagents and background shell commands; its documentation does not mention workflows. Watch the first run for new goal turns while the gate is still running.
+- Make it the default only if, against the manual lanes on a comparable phase, it uses fewer tokens or less time **and** misses no more defects. Record all three in the phase ledger in `docs/progress.md`.
+
 ## Failure modes to warn the user about
 
 - Phases sized too big stall the Stop-hook loop; prefer two small phases over one heroic one.

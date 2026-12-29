@@ -43,6 +43,9 @@ build/
 # Worktrees
 .worktrees/
 
+# Written by `claude plugin eval`
+plugins/*/evals/results/
+
 # Beads / Dolt files (added by bd init)
 .dolt/
 *.db

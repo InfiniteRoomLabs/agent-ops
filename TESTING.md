@@ -54,6 +54,11 @@ for target in . plugins/*/; do claude plugin validate --strict "$target"; done
     starts from a copy of its plugin alone.
   - `test_references.py`: links, full names such as `agency:market-scan`, and the tables in
     `README.md`.
+- `test_review_gate.py` runs the `workbench` workflow in Node with stand-in agents. Without
+  Node it is skipped, except in CI, where it fails.
+- `test_eval_cases.py` checks that the eval cases under `plugins/*/evals/` are complete.
+  `claude plugin eval plugins/<name>` runs them. It calls a model on your account, so it is
+  not part of the suite.
 
 ## Testing hook entrypoints
 

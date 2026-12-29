@@ -17,7 +17,7 @@ from plugin_layout import PLUGIN_NAMES, PLUGINS, ROOT, component_names, files, p
 
 SOURCES = sorted(
     [
-        *(p for root in PLUGINS.values() for p in files(root) if p.suffix in (".md", ".json")),
+        *(p for root in PLUGINS.values() for p in files(root) if p.suffix in (".md", ".json", ".js")),
         *ROOT.glob(".claude/rules/*.md"),
         *ROOT.glob(".claude/skills/**/*.md"),
         *ROOT.glob("docs/guides/*.md"),

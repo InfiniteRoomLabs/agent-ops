@@ -33,6 +33,17 @@
             "onFailure": "block"
           }
         ]
+      },
+      {
+        "matcher": "Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/dispatch_log.py", "log"],
+            "async": true
+          }
+        ]
       }
     ]
   }

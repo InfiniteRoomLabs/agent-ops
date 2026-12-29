@@ -148,6 +148,10 @@ version-guard finds common manifests by itself. For more than one version file o
 | `/web-ui-automation-survey` | Map a live web app, read-only, into an automation report |
 | `/web-ui-automation-components` | Turn that report into typed Puppeteer components and page objects |
 
+| Workflow | Purpose |
+|---|---|
+| `review-gate` | Experimental: the review gate of `/new-goal-loop` as a [dynamic workflow](https://code.claude.com/docs/en/workflows.md), run as `/workbench:review-gate`. The skill says how to try it |
+
 For general engineering workflows (architecture decisions, debugging, incident response, testing strategy), use Anthropic's `engineering` plugin: `claude plugin install engineering --marketplace anthropics/knowledge-work-plugins` (Claude Code 2.1.292 or later). For code review, use the built-in `/code-review`.
 
 ## `irl`
@@ -161,6 +165,12 @@ For general engineering workflows (architecture decisions, debugging, incident r
 | Agent `engineering:beads-backfill-analyst` | Turns repository history into candidate issues; `/irl-beads` starts it |
 
 A hook guards the private issue database: `bd` commands that would push or export it into a repository are blocked. Unlike the guards above, this one also blocks the command when it cannot run, because the database is private.
+
+**Temporary: a dispatch log.** A second hook counts how often an agent is started without a `model`. For each call of the Agent tool it appends the date, the agent type and whether `model` was set to `dispatch-log.jsonl` in the plugin's data directory on your machine, and nothing else: no prompt, description, path or session id. It runs in the background and cannot block a call. After about a week of use the counts decide whether a hook should ask for `model`; then the log is removed. Print them from a clone of this repository:
+
+```bash
+uv run plugins/irl/scripts/dispatch_log.py summary
+```
 
 ## `agency`
 

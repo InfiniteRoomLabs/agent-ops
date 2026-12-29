@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Version 2.0.0, now a release candidate. One plugin became five, and what Claude Code has since learned to do itself is gone.
 
+### Added
+
+- `workbench`: an experimental workflow, `/workbench:review-gate`, that runs the review gate of `new-goal-loop` from the same work orders. The manual lanes stay the default.
+- `irl`: a temporary dispatch log. It records the date, the agent type and whether `model` was set for each Agent call, in the plugin's data directory, and nothing else. `dispatch_log.py summary` prints the counts.
+- `workbench` and `agency`: eval cases for `claude plugin eval`.
+
 ### Upgrading from 1.x
 
 **After the update, the guard hooks do not run until you install `repo-guards`.** `agency` keeps only the agents, `market-scan` and `trend-watch`.
