@@ -121,6 +121,25 @@ For agents in the IRL governance chain (core/ and engineering/):
 
 **Custom tags** -- freeform labels for discovery (kebab-case)
 
+## Working on Hooks and Scripts
+
+This repository does not run its own guards by default. To have them while you work here,
+load the plugin from your working tree:
+
+```bash
+claude --plugin-dir .
+```
+
+It replaces an installed copy of the plugin for that session, so your uncommitted hook and
+script changes are what runs. Before you open a pull request:
+
+```bash
+uv run pytest
+claude plugin validate .
+```
+
+`TESTING.md` has the testing standards and shows how to fire a hook by hand.
+
 ## Pull Request Process
 
 1. **Test your agent** in real scenarios

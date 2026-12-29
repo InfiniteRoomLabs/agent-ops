@@ -1,5 +1,5 @@
 # /// script
-# dependencies = ["pydantic>=2", "typer>=0.15"]
+# dependencies = []
 # ///
 """Guard against commits on protected branches without a CHANGELOG.md update.
 
@@ -15,17 +15,18 @@ The hook guards two events on protected branches (main/master/release/*):
 
 from __future__ import annotations
 
+import argparse
 import re
 import subprocess
 import sys
 from datetime import date
 from pathlib import Path
-from typing import Annotated, Optional
 
 sys.path.insert(0, str(Path(__file__).parent))
 from _shared.git_ops import (  # noqa: E402
     PROTECTED_BRANCHES_DEFAULT,
     STAGING_SEPARATION_MESSAGE,
+    UNREADABLE_REPO_MESSAGE,
     get_current_branch,
     get_repo_root,
     get_staged_files,
@@ -33,14 +34,7 @@ from _shared.git_ops import (  # noqa: E402
     runs_git_command,
     stages_at_commit_time,
 )
-from _shared.hook_payload import BashHookPayload  # noqa: E402
-
-import typer
-
-app = typer.Typer(
-    help="Guard against commits on protected branches without a CHANGELOG.md update.",
-    no_args_is_help=True,
-)
+from _shared.hook_io import print_context, read_shell_call  # noqa: E402
 
 PROTECTED_BRANCHES = re.compile(PROTECTED_BRANCHES_DEFAULT)
 
@@ -252,80 +246,93 @@ def evaluate_push(
 # -- Commands --
 
 
-@app.command()
-def check(
-    branch: Annotated[
-        Optional[str],
-        typer.Option("--branch", "-b", help="Branch to check. Defaults to current branch."),
-    ] = None,
-) -> None:
+def check(branch: str | None = None) -> int:
     """Check if the current branch requires a CHANGELOG update before committing."""
     branch = branch or get_current_branch()
 
     if not branch:
-        typer.echo("Could not determine current branch.", err=True)
-        raise typer.Exit(1)
+        print("Could not determine current branch.", file=sys.stderr)
+        return 1
 
     allowed, message = evaluate(branch)
-    typer.echo(message)
-    raise typer.Exit(0 if allowed else 1)
+    print(message)
+    return 0 if allowed else 1
 
 
-@app.command("push-check")
-def push_check(
-    command: Annotated[
-        str,
-        typer.Option("--command", "-c", help="The git push command to evaluate."),
-    ],
-) -> None:
+def push_check(command: str) -> int:
     """Check if a `git push` command is allowed on the current branch."""
-    branch = get_current_branch()
-    allowed, message = evaluate_push(command, branch)
-    typer.echo(message)
-    raise typer.Exit(0 if allowed else 1)
+    allowed, message = evaluate_push(command, get_current_branch())
+    print(message)
+    return 0 if allowed else 1
 
 
-@app.command()
-def hook() -> None:
+def hook() -> int:
     """Claude Code PreToolUse hook entry point. Reads JSON from stdin."""
-    payload = BashHookPayload.model_validate_json(sys.stdin.read())
-    command = payload.tool_input.command
+    command, cwd, powershell = read_shell_call()
+    unread: list[str] = []
 
     # Every repo the git command may run in is judged; the stricter result
     # wins (an optional `cd X; git ...` hop may leave git in the session repo).
-    roots = resolve_repo_roots(command, payload.cwd)
-
+    #
     # Push guard: require a tracked CHANGELOG before pushing to a protected branch.
-    if runs_git_command(command, "push"):
-        for root in roots:
+    if runs_git_command(command, "push", powershell):
+        for root in resolve_repo_roots(command, cwd, "push", powershell):
+            if root is None:
+                unread.append("push")
+                continue
             branch = get_current_branch(root)
             allowed, message = evaluate_push(command, branch, root)
             if not allowed:
-                typer.echo(message, err=True)
-                raise typer.Exit(2)
-        raise typer.Exit(0)
+                print(message, file=sys.stderr)
+                return 2
 
-    if not runs_git_command(command, "commit"):
-        raise typer.Exit(0)
+    # Not an `elif`: `git commit ... && git push` has a commit to judge too.
+    if runs_git_command(command, "commit", powershell):
+        for root in resolve_repo_roots(command, cwd, "commit", powershell):
+            if root is None:
+                unread.append("commit")
+                continue
+            branch = get_current_branch(root)
+            if not PROTECTED_BRANCHES.match(branch):
+                continue  # no CHANGELOG requirement -> no staging rules either
 
-    for root in roots:
-        branch = get_current_branch(root)
-        if not PROTECTED_BRANCHES.match(branch):
-            continue  # no CHANGELOG requirement -> no staging rules either
+            # Reject commands where the staged index the hook inspects is not the
+            # index the commit will record. Staging must be a separate step.
+            if stages_at_commit_time(command, powershell):
+                print(STAGING_SEPARATION_MESSAGE.format(guard="changelog"), file=sys.stderr)
+                return 2
 
-        # Reject commands where the staged index the hook inspects is not the
-        # index the commit will record. Staging must be a separate step.
-        if stages_at_commit_time(command):
-            typer.echo(STAGING_SEPARATION_MESSAGE.format(guard="changelog"), err=True)
-            raise typer.Exit(2)
+            allowed, message = evaluate(branch, root)
+            if not allowed:
+                print(message, file=sys.stderr)
+                return 2
 
-        allowed, message = evaluate(branch, root)
-        if not allowed:
-            typer.echo(message, err=True)
-            raise typer.Exit(2)
+    print_context(
+        "PreToolUse",
+        [UNREADABLE_REPO_MESSAGE.format(guard="changelog", what=what) for what in unread],
+    )
+    return 0
 
-    raise typer.Exit(0)
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    commands = parser.add_subparsers(dest="name", required=True)
+    check_args = commands.add_parser("check", help=check.__doc__)
+    check_args.add_argument(
+        "--branch", "-b", help="Branch to check. Defaults to current branch."
+    )
+    push_args = commands.add_parser("push-check", help=push_check.__doc__)
+    push_args.add_argument(
+        "--command", "-c", required=True, help="The git push command to evaluate."
+    )
+    commands.add_parser("hook", help=hook.__doc__)
+    args = parser.parse_args(argv)
+    if args.name == "check":
+        return check(args.branch)
+    if args.name == "push-check":
+        return push_check(args.command)
+    return hook()
 
 
 if __name__ == "__main__":
-    app()
+    sys.exit(main())

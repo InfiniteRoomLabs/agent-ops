@@ -5,6 +5,47 @@ All notable changes to the agent-ops marketplace will be documented in this file
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- The git and beads guards now also check commands run with the PowerShell tool.
+- CI runs `claude plugin validate .` with a pinned Claude Code version.
+- `tests/test_hooks_config.py` checks `hooks/hooks.json`: launch form, quoting, which tool calls start each hook, and that every script it names exists. It also enforces testing standard S1 (every top-level script has a test file).
+- `CONTRIBUTING.md` explains how to run the working-tree guards with `claude --plugin-dir .`.
+
+### Changed
+- **Unrelated tool calls start no hook process.** The guards on Bash, PowerShell, Edit and Write now have `if` filters, so a command that does not mention `git` or `bd`, or an edit to an ordinary file, no longer waits for them. Needs Claude Code 2.1.85; the PowerShell form needs 2.1.147. Older versions ignore the filter and run the hooks as before.
+- `changelog-guard`, `version_guard` and `commit_guard` start faster: they no longer import pydantic and typer, and load YAML and semver support only when a repository needs it. Their commands, options and exit codes are the same.
+- Advice on allowed calls now reaches Claude, as `additionalContext`: the warning after `git add` of a path that is usually ignored (at most ten lines), version advice, and formatter results. Before, it went to stderr, which Claude never sees when a hook succeeds.
+- `version_guard` mentions missing version tags only on release commits, and no longer says "BLOCKED" when manifest versions disagree on a commit it allows.
+- The beads guard blocks the command when it cannot run (`onFailure`, Claude Code 2.1.295) or cannot read its input, because it protects a private database. Its timeout is 15 seconds instead of 5.
+- The orchestration cost policy is not added again when a session is resumed.
+- `teammate-gate` checks only the encoding of the Markdown a teammate wrote. The `teammate_checks` names `env_files` and `agent_dirs` are ignored.
+- The install instructions add the marketplace first, so they work on a machine that has never seen it. They also say that a repository's `enabledPlugins` does not install a plugin.
+
+### Removed
+- The auto-tag hook after every Bash command. It could act only on this repository, where CI already creates the tags.
+- `instructions-guard`. Claude Code discards the output of its event, so its warnings never appeared.
+- `test-coverage-guard`, replaced by a test in the suite.
+- `teammate-gate`'s checks for `.env` files and agent directories, and its TaskCompleted hook. The stop they asked for did not stop anything, and it hid the encoding check. `commit_guard` still blocks a staged `.env`.
+- This repository's own copies of the guards in `.claude/settings.json`, which ran on top of the plugin's.
+- `.claudeignore`, which has no effect, here and in the `project-onboard` checklist.
+
+### Fixed
+- **A space in the install path no longer blocks every Bash, Edit and Write call.** Hooks start `uv` directly, without a shell that splits the path.
+- A lock-file edit or a commit whose text contains a character outside the Windows code page (a curly quote, for example) is now checked. The hook used to fail while reading its input, which let the call through.
+- A commit is no longer blocked as self-staging because the next line of the command holds `--all` or `-a`, and `git commit-graph` is not mistaken for a commit.
+- The beads guard no longer blocks a document or an issue text that only mentions a `bd` command in a heredoc, unless the same command also runs a script.
+
+### Security
+- **The git guards recognize global options before the subcommand**: `git -C <dir> commit`, `git -c k=v commit`, `git -p commit` and `git --no-pager commit` were not checked. The commit is judged in the repository its own `-C` or `--git-dir` names, not that of another git command on the same line. A variable set earlier in the command (`WT=<dir>; git -C "$WT" commit`) is filled in. When the directory after `-C` or a `cd` still cannot be read, the command is allowed and Claude is told that it was not checked; the session's repository is no longer judged, or given a CHANGELOG template, in its place.
+- The guards follow `Set-Location`, `Push-Location`, `sl`, `chdir` and `pushd` like `cd`. The git guards also follow the way back: `popd`, `Pop-Location` and `cd -`.
+- `changelog-guard` checks the commit in `git commit ... && git push`; it looked only at the push.
+- The git guards read quotes, escapes and comments by the rules of the shell that runs the command. An apostrophe or an escaped quote in a double-quoted message, or an apostrophe in a comment, no longer hides the commands after it. A subcommand on a continued line, or behind a heredoc tag (`cat <<EOF | git commit -F -`), is recognized.
+- The beads guard reads PowerShell commands by PowerShell's rules, where a backslash is part of the path. `Set-Location C:\path\repo; bd dolt push` and the `Push-Location` form got past it.
+- The beads guard finds a hop or a push inside `{...}`, behind a flag, a keyword, an assignment or a comment. A directory it cannot read, such as `Set-Location (Join-Path ...)` or `cd $(...)`, counts as the project.
+- The beads guard also starts for `bd.exe`.
+
 ## [agency-1.31.2] - 2026-11-30
 
 ### Fixed

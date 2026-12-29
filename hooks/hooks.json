@@ -5,34 +5,31 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/summon.py state clean --if-stale",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/summon.py", "state", "clean", "--if-stale"],
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/config-tamper-guard.py snapshot",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/config-tamper-guard.py", "snapshot"],
             "timeout": 5
           },
           {
             "type": "command",
-            "command": "cat ${CLAUDE_PLUGIN_ROOT}/hooks/orchestration-cost-policy.md",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py session-start",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py", "session-start"],
             "timeout": 5
           }
         ]
-      }
-    ],
-    "InstructionsLoaded": [
+      },
       {
+        "matcher": "startup|clear|compact",
         "hooks": [
           {
             "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/instructions-guard.py hook",
-            "timeout": 10
+            "command": "cat \"${CLAUDE_PLUGIN_ROOT}/hooks/orchestration-cost-policy.md\"",
+            "timeout": 5
           }
         ]
       }
@@ -42,7 +39,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/summon.py state reminder",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/summon.py", "state", "reminder"],
             "timeout": 10
           }
         ]
@@ -53,7 +51,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/postcompact-recovery.py hook",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/postcompact-recovery.py", "hook"],
             "timeout": 10
           }
         ]
@@ -64,7 +63,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/config-tamper-guard.py hook",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/config-tamper-guard.py", "hook"],
             "timeout": 10
           }
         ]
@@ -75,7 +75,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/worktree_lifecycle.py create",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/worktree_lifecycle.py", "create"],
             "timeout": 15
           }
         ]
@@ -86,7 +87,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/worktree_lifecycle.py remove",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/worktree_lifecycle.py", "remove"],
             "timeout": 10
           }
         ]
@@ -97,7 +99,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/worktree_lifecycle.py subagent-stop",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/worktree_lifecycle.py", "subagent-stop"],
             "timeout": 15
           }
         ]
@@ -105,28 +108,81 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/changelog-guard.py hook",
+            "if": "Bash(*git *)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/changelog-guard.py", "hook"],
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/version_guard.py hook",
+            "if": "PowerShell(*git *)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/changelog-guard.py", "hook"],
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "Bash(*git *)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/version_guard.py", "hook"],
             "timeout": 15
           },
           {
             "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/commit_guard.py pre",
+            "if": "PowerShell(*git *)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/version_guard.py", "hook"],
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "if": "Bash(*git *)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/commit_guard.py", "pre"],
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*git *)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/commit_guard.py", "pre"],
             "timeout": 10
           },
           {
             "type": "command",
             "if": "Bash(*bd *)",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py guard",
-            "timeout": 5
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py", "guard"],
+            "timeout": 15,
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*bd *)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py", "guard"],
+            "timeout": 15,
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "if": "Bash(*bd.exe *)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py", "guard"],
+            "timeout": 15,
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*bd.exe *)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py", "guard"],
+            "timeout": 15,
+            "onFailure": "block"
           }
         ]
       },
@@ -135,7 +191,44 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/format_files.py pre",
+            "if": "Edit(//**/*.lock)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/format_files.py", "pre"],
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "Write(//**/*.lock)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/format_files.py", "pre"],
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "Edit(//**/pnpm-lock.yaml)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/format_files.py", "pre"],
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "Write(//**/pnpm-lock.yaml)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/format_files.py", "pre"],
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "Edit(//**/package-lock.json)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/format_files.py", "pre"],
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "Write(//**/package-lock.json)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/format_files.py", "pre"],
             "timeout": 10
           }
         ]
@@ -146,7 +239,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/stop-failure-audit.py hook",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/stop-failure-audit.py", "hook"],
             "timeout": 10
           }
         ]
@@ -157,18 +251,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/teammate-gate.py idle",
-            "timeout": 15
-          }
-        ]
-      }
-    ],
-    "TaskCompleted": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/teammate-gate.py completed",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/teammate-gate.py", "idle"],
             "timeout": 15
           }
         ]
@@ -179,7 +263,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/elicitation-gate.py request",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/elicitation-gate.py", "request"],
             "timeout": 10
           }
         ]
@@ -190,7 +275,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/elicitation-gate.py result",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/elicitation-gate.py", "result"],
             "timeout": 10
           }
         ]
@@ -198,16 +284,20 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/auto-tag.py hook",
-            "timeout": 30
+            "if": "Bash(*git *)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/commit_guard.py", "post"],
+            "timeout": 10
           },
           {
             "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/commit_guard.py post",
+            "if": "PowerShell(*git *)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/commit_guard.py", "post"],
             "timeout": 10
           }
         ]
@@ -217,7 +307,16 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run ${CLAUDE_PLUGIN_ROOT}/scripts/format_files.py post",
+            "if": "Edit(//**/*.tf)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/format_files.py", "post"],
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "if": "Write(//**/*.tf)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/format_files.py", "post"],
             "timeout": 15
           }
         ]

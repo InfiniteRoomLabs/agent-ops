@@ -359,15 +359,20 @@ def test_hook_judges_git_bash_cd_target_repo(git_repo: Path, tmp_path: Path) -> 
     assert not (git_repo / "CHANGELOG.md").exists()
 
 
-def _run_hook_in(session: Path, command: str) -> subprocess.CompletedProcess[str]:
+def _run_hook_in(
+    session: Path, command: str, tool: str = "Bash"
+) -> subprocess.CompletedProcess[str]:
+    """Run the hook like Claude Code does: raw UTF-8 JSON on stdin."""
     payload = json.dumps(
-        {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(session)}
+        {"tool_name": tool, "tool_input": {"command": command}, "cwd": str(session)},
+        ensure_ascii=False,
     )
     return subprocess.run(
         ["uv", "run", str(_SCRIPTS / "changelog-guard.py"), "hook"],
         input=payload,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         cwd=session,
     )
 
@@ -391,6 +396,139 @@ def test_hook_semicolon_hop_also_judges_session_repo(
     other = _feature_repo(tmp_path)
     result = _run_hook_in(git_repo, f'cd {other}; git commit -m "docs: x"')
     assert result.returncode == 2, result.stderr
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'git -C "{main}" commit -m x',
+        "git -c user.name=x -C '{main}' commit -m x",
+        'git status && git -C "{main}" commit -m x',
+        'git -C "{main}" push origin main',
+    ],
+)
+def test_hook_judges_the_repo_named_by_dash_c(
+    git_repo: Path, tmp_path: Path, command: str
+) -> None:
+    """The session repo is on a feature branch; the commit lands on `main` of
+    the repo named by -C, whose path has a space."""
+    main_repo = tmp_path / "main repo"
+    main_repo.mkdir()
+    subprocess.run(
+        ["git", "-C", str(main_repo), "init", "-b", "main"], check=True, capture_output=True
+    )
+    other = _feature_repo(tmp_path)
+    result = _run_hook_in(other, command.format(main=main_repo))
+    assert result.returncode == 2, result.stderr
+    assert "CHANGELOG.md" in result.stderr
+
+
+def test_hook_allows_dash_c_commit_to_a_feature_branch(git_repo: Path, tmp_path: Path) -> None:
+    """The session repo on `main` must not be judged for a commit elsewhere."""
+    other = _feature_repo(tmp_path)
+    result = _run_hook_in(git_repo, f'git -C "{other}" commit -m "docs: x"')
+    assert result.returncode == 0, result.stderr
+
+
+def test_hook_judges_powershell_hop_target(git_repo: Path, tmp_path: Path) -> None:
+    other = _feature_repo(tmp_path)
+    blocked = _run_hook_in(other, f'Set-Location "{git_repo}"; git commit -m x', "PowerShell")
+    assert blocked.returncode == 2, blocked.stderr
+    allowed = _run_hook_in(git_repo, f'Set-Location "{other}" && git commit -m x', "PowerShell")
+    assert allowed.returncode == 0, allowed.stderr
+
+
+@pytest.mark.parametrize(
+    "tool,command",
+    [
+        ("Bash", 'bd close a-1 --reason "see \\"PR #12\\"" && git commit -m "x"'),
+        ("PowerShell", 'Write-Host "see `"PR #12`""; git commit -m "x"'),
+    ],
+)
+def test_hook_sees_a_commit_behind_an_escaped_quote(
+    git_repo: Path, tool: str, command: str
+) -> None:
+    result = _run_hook_in(git_repo, command, tool)
+    assert result.returncode == 2, result.stderr
+
+
+@pytest.mark.parametrize(
+    "tool,command",
+    [
+        ("Bash", 'WT="{repo}"; git -C "$WT" commit -m x'),
+        ("PowerShell", "$wt = '{repo}'; git -C $wt commit -m x"),
+    ],
+)
+def test_hook_judges_the_repo_a_variable_names(
+    git_repo: Path, tmp_path: Path, tool: str, command: str
+) -> None:
+    """Session on main, commit on a feature branch, and the reverse."""
+    other = _feature_repo(tmp_path)
+    allowed = _run_hook_in(git_repo, command.format(repo=other.as_posix()), tool)
+    assert (allowed.returncode, allowed.stdout) == (0, ""), allowed.stderr
+    blocked = _run_hook_in(other, command.format(repo=git_repo.as_posix()), tool)
+    assert blocked.returncode == 2, blocked.stderr
+
+
+@pytest.mark.parametrize("what", ["commit", "push"])
+def test_hook_says_when_it_cannot_read_the_repo(git_repo: Path, what: str) -> None:
+    """The session repo is on main without a CHANGELOG. It must be neither
+    judged nor given a template: the command does not run there."""
+    result = _run_hook_in(git_repo, f'git -C "$AGENT_OPS_UNSET" {what}')
+    assert (result.returncode, result.stderr) == (0, "")
+    context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+    assert context.startswith("[changelog-guard] Not checked: the repository of this git")
+    assert what in context
+    assert not (git_repo / "CHANGELOG.md").exists()
+
+
+@pytest.mark.parametrize(
+    "tool,command",
+    [
+        ("Bash", 'cd "$AGENT_OPS_UNSET" && git commit -m x'),
+        ("Bash", "cd $(cat p.txt); git commit -m x"),
+        ("PowerShell", "Set-Location (Join-Path $x 'y'); git commit -m x"),
+    ],
+)
+def test_hook_says_when_it_cannot_read_the_hop(git_repo: Path, tool: str, command: str) -> None:
+    result = _run_hook_in(git_repo, command, tool)
+    assert (result.returncode, result.stderr) == (0, "")
+    context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+    assert context.startswith("[changelog-guard] Not checked:")
+    assert not (git_repo / "CHANGELOG.md").exists()
+
+
+def test_hook_blocks_commit_with_curly_quotes_in_the_message(git_repo: Path) -> None:
+    """A character the console code page cannot decode must not fail the hook,
+    because a failed hook lets the commit through."""
+    message = chr(0x201C) + "quoted" + chr(0x201D)
+    result = _run_hook_in(git_repo, f"git commit -m 'docs: {message}'")
+    assert result.returncode == 2, result.stderr
+
+
+def test_hook_judges_the_commit_in_a_commit_and_push_chain(git_repo: Path) -> None:
+    """CHANGELOG.md is tracked, so the push is fine; the commit still skips it."""
+    _commit_changelog(git_repo)
+    result = _run_hook_in(git_repo, "git commit -m x && git push origin main")
+    assert result.returncode == 2, result.stderr
+    assert "without updating CHANGELOG.md" in result.stderr
+
+
+def test_hook_malformed_payload_does_not_block(git_repo: Path) -> None:
+    result = subprocess.run(
+        ["uv", "run", str(_SCRIPTS / "changelog-guard.py"), "hook"],
+        input="not json", capture_output=True, text=True, cwd=git_repo,
+    )
+    assert result.returncode == 1
+
+
+def test_human_commands(git_repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert cg.main(["check"]) == 1
+    assert "BLOCKED: Committing to 'main'" in capsys.readouterr().out
+    assert cg.main(["check", "--branch", "feature/x"]) == 0
+    assert cg.main(["check", "-b", "feature/x"]) == 0
+    assert cg.main(["push-check", "--command", "git push origin main"]) == 1
+    assert cg.main(["push-check", "-c", "git push origin feature/x"]) == 0
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Git Bash drive paths exist only on Windows")

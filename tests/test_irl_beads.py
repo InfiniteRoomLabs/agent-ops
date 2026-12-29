@@ -572,6 +572,294 @@ class TestGuardFourthRound:
         assert _g("bd --new-flag value create --title edit", True) == (True, "")
 
 
+PS_REPO = r"C:\path\repo"
+
+
+def _ps(command: str, cwd: Path = BASE) -> bool:
+    """Allowed? For a PowerShell command, with one IRL project, at PS_REPO."""
+    return ib.evaluate_guard(
+        command, cwd, lambda d: d if str(d).endswith(PS_REPO) else None, powershell=True)[0]
+
+
+class TestPowerShell:
+    """In PowerShell the backslash is an ordinary character and the backtick
+    escapes, so `C:\\path\\repo` must survive tokenizing."""
+
+    def test_backslashes_are_literal(self) -> None:
+        assert ib.simple_commands(rf"Set-Location {PS_REPO}; bd ready", powershell=True) == [
+            ["Set-Location", PS_REPO], ["bd", "ready"]]
+
+    def test_bash_backslashes_still_escape(self) -> None:
+        assert ib.simple_commands(rf"cd {PS_REPO}; bd ready") == [["cd", "C:pathrepo"], ["bd", "ready"]]
+        assert ib.simple_commands(r"cd my\ dir && bd ready") == [["cd", "my dir"], ["bd", "ready"]]
+
+    @pytest.mark.parametrize("hop", [
+        f"Set-Location {PS_REPO};",
+        f"set-location {PS_REPO};",
+        f"Push-Location {PS_REPO};",
+        f"sl {PS_REPO};",
+        f"cd {PS_REPO};",
+        f"chdir {PS_REPO};",
+        f"pushd {PS_REPO};",
+        f"Set-Location '{PS_REPO}';",
+        f'Set-Location "{PS_REPO}";',
+        f"Set-Location -Path {PS_REPO};",
+        f"Set-Location -LiteralPath:'{PS_REPO}';",
+        f"Set-Location -ErrorAction Stop -Path {PS_REPO};",
+        f"Set-Location {PS_REPO} -ErrorAction Stop;",
+        f"Set-Location {PS_REPO}\n",
+        f"Set-Location {PS_REPO} &&",
+        f"if ($true) {{ Set-Location {PS_REPO} }};",
+        f"try {{ Push-Location {PS_REPO} }} finally {{ }};",
+    ])
+    def test_hop_into_a_project(self, hop: str) -> None:
+        assert not _ps(f"{hop} bd dolt push")
+        assert _ps(f"{hop} bd ready")
+
+    @pytest.mark.parametrize("hop", [
+        f"Set-Location -ErrorAction Stop {PS_REPO};",
+        f"Push-Location -EA Stop {PS_REPO};",
+        f"Push-Location -StackName x {PS_REPO};",
+        f"Set-Location -PassThru {PS_REPO} -ErrorAction Stop;",
+        f"if ($true) {{Set-Location {PS_REPO}}};",
+        f". {{ Set-Location {PS_REPO} }};",
+        f"$null = Set-Location {PS_REPO};",
+        rf"Microsoft.PowerShell.Management\Set-Location {PS_REPO};",
+        # The guard cannot read these targets, so each may be the project.
+        "Set-Location (Join-Path $x 'repo');",
+        "Push-Location (Resolve-Path $x);",
+        'Set-Location "$(Get-Content p.txt)";',
+        "Set-Location ${repo};",
+        "Set-Location;",
+        "Set-Location $x 2>$null;",
+    ])
+    def test_hop_with_a_flag_a_block_or_an_unreadable_target(self, hop: str) -> None:
+        assert not _ps(f"{hop} bd dolt push")
+        assert _ps(f"{hop} bd ready")
+
+    @pytest.mark.parametrize("command", [
+        "bd ready; if ($LASTEXITCODE -eq 0) {bd dolt push}",
+        "bd ready | % {bd dolt push}",
+        "bd ready; &{bd dolt push}",
+        "bd ready; $r=bd dolt push",
+        "bd ready; $r = bd dolt push",
+        "bd ready; <# x #> bd dolt push",
+        "bd ready <# note #>; bd dolt push",
+        "<#\n don't\n#>\nbd dolt push",
+        "bd ready; $(bd dolt push)",
+    ])
+    def test_push_after_another_bd_command_in_the_project(self, command: str) -> None:
+        """Judging `bd ready` must not end the search for a push."""
+        assert not _ps(command, Path(PS_REPO))
+
+    @pytest.mark.parametrize("command", [
+        "bd ready; <# never bd dolt push #>",
+        "bd create --title \"$(Get-Date) no bd dolt push\"",
+        "bd create --title '{x}' --description 'a {bd dolt push} b'",
+        "bd show a-1 --json | % { $_.title = 'x' }",
+    ])
+    def test_allowed_in_the_project(self, command: str) -> None:
+        assert _ps(command, Path(PS_REPO))
+
+    @pytest.mark.parametrize("command", [
+        "bd dolt push",
+        r"Set-Location C:\elsewhere; bd dolt push",
+        r"Set-Location -ErrorAction Stop C:\elsewhere; bd dolt push",
+        r"Set-Location C:\elsewhere 2>$null; bd dolt push",
+        r"Set-Location C:\elsewhere *> $null; bd dolt push",
+        "Push-Location (git rev-parse --show-toplevel); bd dolt push",
+        "Set-Location (Get-Location); bd dolt push",
+        r"Set-Location C:\path; bd dolt push",
+    ])
+    def test_outside_a_project_is_allowed(self, command: str) -> None:
+        assert _ps(command)
+
+    @pytest.mark.parametrize("command", [
+        rf"bd -C {PS_REPO} dolt push",
+        rf"& C:\tools\bd.exe -C {PS_REPO} dolt push",
+        rf"BD -C {PS_REPO} dolt push",
+        "bd -C ${repo} dolt push",
+        "bd -C ${env:REPO} dolt push",
+        f"Set-Location {PS_REPO}; bd --db ${{db}} dolt push",
+        f"Set-Location {PS_REPO} 2>$null; bd dolt push",
+        f"Set-Location {PS_REPO}; bd dolt `\npush",
+        f"Set-Location {PS_REPO}; Start-Process bd -ArgumentList 'dolt push'",
+        "Set-Location $env:REPO; bd dolt push",  # unknown directory: fail closed
+    ])
+    def test_other_spellings_are_blocked(self, command: str) -> None:
+        assert not _ps(command)
+
+    @pytest.mark.parametrize("command", [
+        "bd create --title x --description @'\nDon't bd dolt push\n'@",
+        "bd create --title 'never bd dolt push'",
+        'git commit -m "bd: block dolt push"',
+    ])
+    def test_quoted_text_is_not_a_command(self, command: str) -> None:
+        assert _ps(f"Set-Location {PS_REPO}; {command}")
+
+
+class TestGuardEntryPoint:
+    @pytest.fixture
+    def fire(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
+        """Fire the hook from outside a project named with a non-ASCII letter."""
+        project = tmp_path / ("proj-" + chr(0xE9))
+        (project / ".beads").mkdir(parents=True)
+        (project / ".beads" / "config.yaml").write_text(ib.config_block(ib.HOST, ib.PORT, "d"), encoding="utf-8")
+
+        def _fire(tool: str, command: str, cwd: Path = tmp_path) -> tuple[int, str]:
+            payload = {"tool_name": tool, "tool_input": {"command": command}, "cwd": str(cwd)}
+            raw = io.BytesIO(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            monkeypatch.setattr("sys.stdin", io.TextIOWrapper(raw, encoding="cp1252"))
+            return ib.main(["guard"]), capsys.readouterr().err
+
+        _fire.project = project  # type: ignore[attr-defined]
+        return _fire
+
+    @pytest.mark.parametrize("hop", ["Set-Location", "Push-Location"])
+    def test_powershell_hop_is_blocked(self, fire, hop: str) -> None:
+        code, err = fire("PowerShell", f"{hop} {fire.project}; bd dolt push")
+        assert code == 2 and "publish the private issue database" in err
+        assert f"$env:{ib.OVERRIDE};" in err, "the override hint must be valid PowerShell"
+        assert fire("PowerShell", f"{hop} {fire.project}; bd ready")[0] == 0
+
+    def test_bash_hint_keeps_the_bash_prefix(self, fire) -> None:
+        err = fire("Bash", "bd dolt push", fire.project)[1]
+        assert f"prefix the command with {ib.OVERRIDE}." in err
+
+    def test_powershell_override_is_accepted(self, fire) -> None:
+        assert fire("PowerShell", f"$env:{ib.OVERRIDE}; bd dolt push", fire.project)[0] == 0
+
+    @pytest.mark.parametrize("data", ["{not json bd dolt push", "", "[1]", '{"tool_input": {"command": null}}'])
+    def test_unreadable_payload_is_blocked(
+            self, data: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+        """The guard cannot tell what the command is, so it must not say yes."""
+        monkeypatch.setattr("sys.stdin", io.StringIO(data))
+        assert ib.main(["guard"]) == 2
+        assert "could not be read" in capsys.readouterr().err
+
+    def test_unreadable_payload_does_not_stop_a_session(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr("sys.stdin", io.StringIO("not json"))
+        assert ib.main(["session-start"]) == 0
+
+    def test_payload_is_read_as_utf8(self, fire) -> None:
+        """The cwd names the project; decoded with the ANSI code page it would
+        name a directory that does not exist, and the push would go through."""
+        assert fire("Bash", "bd dolt push", fire.project)[0] == 2
+
+
+class TestComments:
+    """A comment ends at its line; the commands after it still run."""
+
+    @pytest.mark.parametrize("powershell", [False, True])
+    @pytest.mark.parametrize("command", [
+        "bd ready # list\nbd dolt push",
+        "# don't stop here\nbd dolt push",
+        "# a path ends in a backslash \\\nbd dolt push",
+        "bd show x#1; bd dolt push",  # not a comment: '#' inside a word
+        'bd create --title "#12" && bd dolt push',
+        "bd create --title '# x' && bd dolt push",
+    ])
+    def test_push_after_a_comment_is_blocked(self, command: str, powershell: bool) -> None:
+        assert not ib.evaluate_guard(command, BASE, lambda d: BASE, powershell=powershell)[0]
+
+    @pytest.mark.parametrize("powershell", [False, True])
+    @pytest.mark.parametrize("command", [
+        "bd ready # then bd dolt push",
+        "# don't bd dolt push\nbd ready",
+        'bd create --title x --description "# Title\nnever bd dolt push"',
+    ])
+    def test_text_in_a_comment_is_not_a_command(self, command: str, powershell: bool) -> None:
+        assert ib.evaluate_guard(command, BASE, lambda d: BASE, powershell=powershell)[0]
+
+
+class TestUnreadableBashHop:
+    @pytest.mark.parametrize("hop", [
+        "cd $(cat p.txt);", 'cd "$(cat p.txt)" &&', "cd `cat p.txt`;", 'cd "`cat p.txt`";', "cd;", "cd -;"])
+    def test_counts_as_a_project(self, hop: str) -> None:
+        assert not ib.evaluate_guard(f"{hop} bd dolt push", BASE, lambda d: None)[0]
+        assert ib.evaluate_guard(f"{hop} bd ready", BASE, lambda d: None)[0]
+
+
+class TestCurrentDirectorySpellings:
+    """`cd "$(git rev-parse --show-toplevel)"` is a common prefix, and the
+    guard knows that directory: it looks for the project from there upwards."""
+
+    HOPS = ['cd "$(git rev-parse --show-toplevel)"', "cd $(git rev-parse --show-toplevel)", "cd $(pwd)",
+            'cd "$PWD"', "cd ${PWD}", "cd `pwd`"]
+
+    @pytest.mark.parametrize("hop", HOPS)
+    def test_outside_a_project(self, hop: str) -> None:
+        assert ib.evaluate_guard(f"{hop} && bd dolt push", BASE, lambda d: None)[0]
+
+    @pytest.mark.parametrize("hop", HOPS)
+    def test_inside_a_project(self, hop: str, tmp_path: Path) -> None:
+        def in_project(d: Path) -> Path | None:
+            return tmp_path if tmp_path == d or tmp_path in d.parents else None
+
+        def allowed(command: str) -> bool:
+            return ib.evaluate_guard(f"{hop} && {command}", tmp_path, in_project)[0]
+
+        assert not allowed("bd dolt push")
+        assert not allowed("bd export -o x.jsonl")
+        assert allowed("bd export -o ../x.jsonl")
+        assert allowed("bd export -o /somewhere/x.jsonl")
+
+    def test_export_to_an_absolute_path_after_an_unreadable_hop(self, tmp_path: Path) -> None:
+        def in_project(d: Path) -> Path | None:
+            return tmp_path if tmp_path == d or tmp_path in d.parents else None
+
+        def allowed(target: str) -> bool:
+            return ib.evaluate_guard(f"cd $X && bd export -o {target}", tmp_path, in_project)[0]
+
+        assert allowed("/somewhere/x.jsonl")  # absolute in Bash, whatever Windows says
+        assert not allowed("x.jsonl")
+        assert not allowed(f"{tmp_path.as_posix()}/x.jsonl")
+
+
+class TestHeredocs:
+    @pytest.mark.parametrize("command", [
+        "bd create --title 'fix zsh prompt' --body-file - <<'EOF'\n# x\nnever bd dolt push\nEOF",
+        "cat > a.md <<'EOF'\nnever bd edit\nEOF\ncat > b.md <<'EOF'\nuse bash here\nEOF",
+        "cat > ./docs/a.md <<'EOF'\nnever bd edit\nEOF",
+        "bd create --title x --body-file - <<'EOF'\n# Heading\nblock bd dolt push\nEOF",
+        "cat > d.md <<'EOF'\n# Beads\n- Never `bd edit` (hangs)\nEOF",
+        "cat > d.md <<EOF\nNever run bd dolt push here.\nEOF",
+        "git commit -F - <<'EOF'\nfix #12: block bd dolt push\nEOF",
+        "cat > setup.sh <<'EOF'\n# bd edit\nEOF\nbd ready",
+    ])
+    def test_a_body_that_is_data_is_not_a_command(self, command: str) -> None:
+        assert _g(command, True) == (True, "")
+
+    @pytest.mark.parametrize("command", [
+        "bash <<'EOF'\nbd dolt push\nEOF",
+        "cat <<'EOF' | sh -s\nbd dolt push\nEOF",
+        "ssh host <<EOF\nbd dolt push\nEOF",
+        "cat > push.sh <<'EOF'\nbd dolt push\nEOF\nbash push.sh",
+        "cat > push.sh <<'EOF'\n#!/bin/sh\nbd dolt push\nEOF\nchmod +x push.sh && ./push.sh",
+        "cat > push.sh <<'EOF'\nbd dolt push\nEOF\n./push.sh",
+        "cat > push.sh <<'EOF'\nbd dolt push\nEOF\nsource push.sh",
+        "cat > push.sh <<'EOF'\nbd dolt push\nEOF\n. push.sh",
+        "cat <<EOF\n$(bd dolt push)\nEOF",  # an unquoted tag: the shell runs this
+        "cat <<EOF\n`bd dolt push`\nEOF",
+        "cat <<'EOF' && bd dolt push\nx\nEOF",
+        "cat <<'EOF'\nx\nEOF\nbd dolt push",
+    ])
+    def test_a_body_the_shell_runs_is_judged(self, command: str) -> None:
+        assert not _g(command, True)[0]
+
+
+class TestBashHopsBehindKeywords:
+    @pytest.mark.parametrize("command", [
+        "if true; then cd proj; bd dolt push; fi",
+        "{ cd proj; bd dolt push; }",
+    ])
+    def test_blocked(self, command: str, tmp_path: Path) -> None:
+        def in_project(d: Path) -> Path | None:
+            return d if d.name == "proj" else None
+
+        assert not ib.evaluate_guard(command, tmp_path, in_project)[0]
+
+
 class TestPrimeHook:
     def test_merge_settings_adds_once_and_keeps_the_rest(self) -> None:
         first = ib.merge_settings('{"permissions": {"allow": ["Bash(ls:*)"]}, "hooks": {"PreToolUse": []}}')

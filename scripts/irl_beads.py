@@ -296,23 +296,67 @@ REMOTE_REASON = "a Dolt remote would publish the private issue database"
 SYNC_REASON = "sync.remote would publish the private issue database"
 AUTO_REASON = "JSONL auto-export puts the issues in the repository"
 EXPORT_REASON = "`bd export` writes the issues into the repository; export outside it with -o ../<file>"
-FALLBACK_RE = re.compile(r"\bbd(?:\.exe)?\b[^|;&\n]*\b(dolt\s+push|dolt\s+remote\s+add|sync\.remote|export|edit)\b")
+FALLBACK_RE = re.compile(r"\b(?i:bd)(?:\.exe)?\b[^|;&\n]*\b(dolt\s+push|dolt\s+remote\s+add|sync\.remote|export|edit)\b")
+HERE_STRING_RE = re.compile(r"@(['\"])[ \t]*\r?\n.*?^\1@", re.DOTALL | re.MULTILINE)
+# Quoted text or an escaped character, else (group 1) a comment.
+BASH_COMMENT_RE = re.compile(
+    r"""\$'(?:[^'\\]|\\.)*'|'[^']*'|"(?:[^"\\]|\\.)*"|\\.|(?<![^\s;&|(])(#[^\n]*)""", re.DOTALL)
+PS_COMMENT_RE = re.compile(r"""'[^']*'|"(?:[^"`]|`.)*"|`.|(<#.*?#>|(?<![^\s;&|(])#[^\n]*)""", re.DOTALL)
+# Group 1: the first line. Group 2: the quote of the tag. Group 4: the body.
+HEREDOC_RE = re.compile(r"^([^\n]*<<-?\s*(['\"]?)(\w+)\2[^\n]*\n)(.*?)^[ \t]*\3\b", re.DOTALL | re.MULTILINE)
+# A command that runs what a heredoc wrote: a shell, or a script made executable or run in place.
+RUNS_SCRIPT_RE = re.compile(r"(?<![\w.-])(?:ba|da|k|z|s)?sh\b|(?:^|[;&|(\n])\s*(?:\./|(?:\.|source|chmod)\s)")
+# Spellings of the directory the command is in, or (the repository root) of one above it.
+HERE_RE = re.compile(r"\$?\((?:git rev-parse --show-toplevel|pwd|Get-Location)\)|`pwd`|\$PWD\b|\$\{PWD\}", re.I)
+HOPS = {"cd", "chdir", "pushd", "sl", "set-location", "push-location"}  # PowerShell ignores case
 
 
-def simple_commands(command: str) -> list[list[str]] | None:
+def strip_comments(command: str, powershell: bool = False) -> str:
+    return (PS_COMMENT_RE if powershell else BASH_COMMENT_RE).sub(
+        lambda m: " " if m.group(1) else m.group(0), command)
+
+
+def strip_heredocs(command: str) -> str:
+    """Drop heredoc bodies that are data. One may be run, and stays, when the
+    rest of the command runs a script (`bash <<EOF`, or `./x.sh` after writing
+    x.sh), or when it holds a substitution under an unquoted tag."""
+    rest = BASH_COMMENT_RE.sub("_", HEREDOC_RE.sub(r"\1", command))  # without quoted text
+    runs_script = RUNS_SCRIPT_RE.search(rest) is not None
+
+    def keep(m: re.Match[str]) -> str:
+        runs = runs_script or (not m.group(2) and re.search(r"\$\(|`", m.group(4)))
+        return m.group(0) if runs else m.group(1)
+    return HEREDOC_RE.sub(keep, command)
+
+
+def simple_commands(command: str, powershell: bool = False) -> list[list[str]] | None:
     """The command as the shell will see it: one word list per simple command,
-    quotes removed. None when it cannot be tokenized."""
-    command = re.sub(r"(?<!\\)((?:\\\\)*)\\\r?\n", r"\1", command)  # a continued line is one command
-    lexer = shlex.shlex(command.replace("\n", " ; ").replace("`", " ; ").replace("$(", " ; "),
-                        posix=True, punctuation_chars=True)
+    quotes and comments removed. None when it cannot be tokenized."""
+    if powershell:  # the backtick escapes, and the backslash is an ordinary character
+        command = strip_comments(HERE_STRING_RE.sub("_", command), powershell)
+        command = re.sub(r"`\r?\n", " ", command)
+        command = HERE_RE.sub(".", command)
+        command = re.sub(r"\$\{([\w:]+)\}", r"$\1", command)  # its braces would split the command
+        command = re.sub(r"\$[\w:]+\s*=(?!=)", " ; ", command)  # `$x = bd ...` runs bd
+    else:
+        command = strip_comments(command)
+        command = re.sub(r"(?<!\\)((?:\\\\)*)\\\r?\n", r"\1", command)  # a continued line is one command
+        command = HERE_RE.sub(".", command).replace("`", " ;$ ")
+    # A substitution starts a command. Its `$` stays, so that a quoted path
+    # built from one (cd "$(cat p)") is still seen as known only to the shell.
+    command = command.replace("\n", " ; ").replace("$(", " ;$ ")
+    lexer = shlex.shlex(command, posix=True, punctuation_chars="();<>|&{}" if powershell else True)
     lexer.whitespace_split = True
+    lexer.commenters = ""  # shlex would drop everything after a '#', later lines included
+    if powershell:
+        lexer.escape = "`"
     try:
         tokens = list(lexer)
     except ValueError:
         return None
     commands: list[list[str]] = [[]]
     for token in tokens:
-        if token in SEPARATORS or set(token) <= set(";&|()"):
+        if token in SEPARATORS or set(token) <= set(";&|(){}"):
             commands.append([])
         else:
             commands[-1].append(token)
@@ -327,12 +371,13 @@ def to_path(raw: str, base: Path | None) -> Path | None:
     if drive and os.name == "nt":
         raw = f"{drive.group(1).upper()}:/{drive.group(2)}"
     path = Path(raw).expanduser()
-    if path.is_absolute():
+    if path.is_absolute() or raw.startswith("/"):  # pathlib on Windows wants a drive
         return path
     return base / path if base is not None else None
 
 
-KEYWORDS = {"if", "then", "elif", "else", "do", "while", "until", "time", "!", "{", "}", "function"}
+KEYWORDS = {"if", "then", "elif", "else", "do", "while", "until", "time", "!", "{", "}", "function",
+            "try", "catch", "finally", "$"}
 SUBCOMMANDS = {
     "create", "update", "close", "show", "list", "ready", "dep", "search", "config", "dolt", "sql", "import",
     "init", "prime", "stats", "doctor", "remember", "memories", "label", "comment", "reopen", "defer", "blocked",
@@ -386,15 +431,38 @@ def flag_values(args: list[str], names: tuple[str, ...]) -> list[str]:
     return found
 
 
+def hop_targets(args: list[str]) -> list[str]:
+    """The directories a hop may go to, most likely first; empty when none is
+    named. A word behind a flag may be the flag's value (`-ErrorAction Stop`)
+    or the directory (`-PassThru C:\\x`), so it counts too, but last."""
+    redirect = next((n for n, arg in enumerate(args) if set(arg) <= set("<>&")), None)
+    if redirect is not None:  # `2>$null`: the stream, the arrow and its target
+        args = args[:redirect - 1 if redirect and args[redirect - 1] in ("1", "2", "*") else redirect]
+    likely: list[str] = []
+    behind_flag: list[str] = []
+    after_flag = False
+    for arg in args:
+        named = re.match(r"(?i)-(?:literal)?path(?::(.+))?$", arg)
+        if named and named.group(1):
+            likely.append(named.group(1))
+        elif not arg.startswith("-"):
+            (behind_flag if after_flag else likely).append(arg)
+        after_flag = arg.startswith("-") and not named
+    return likely + behind_flag
+
+
 def evaluate_guard(command: str, cwd: Path,
-                   in_project: Callable[[Path], Path | None] | None = None) -> tuple[bool, str]:
+                   in_project: Callable[[Path], Path | None] | None = None,
+                   powershell: bool = False) -> tuple[bool, str]:
     """(allow, reason). Walks the command the way the shell runs it, tracking
     `cd`, so each bd call is judged in the directory it will really run in. A
     directory only the shell can resolve counts as a project (fail closed)."""
-    if "bd" not in command or OVERRIDE in command:
+    if "bd" not in command.lower() or OVERRIDE in command:
         return True, ""
     in_project = in_project or find_project
-    commands = simple_commands(command)
+    if not powershell:
+        command = strip_heredocs(command)
+    commands = simple_commands(command, powershell)
     if commands is None:  # unbalanced quotes: judge the raw text, conservatively
         m = FALLBACK_RE.search(command.replace('"', "").replace("'", ""))
         return (False, f"this command could not be parsed and mentions `bd {m.group(1)}`.{HINT}") if m else (True, "")
@@ -407,13 +475,15 @@ def evaluate_guard(command: str, cwd: Path,
     unknown = False
     judged = 0
     for words in commands:
-        if words[0] in ("cd", "pushd", "Set-Location", "sl"):
-            target = next((w for w in words[1:] if not w.startswith("-")), "")
-            here = to_path(target, here) if target else here
-            if here is None:
-                unknown = True
-            else:
-                dirs.append(here)
+        while words and words[0].lower() in KEYWORDS:  # `then cd x`, `{ Set-Location x`
+            words = words[1:]
+        if not words:
+            continue
+        if program(words[0]) in HOPS:
+            targets = [to_path(t, here) for t in hop_targets(words[1:])] or [None]
+            here = targets[0]
+            unknown = unknown or None in targets
+            dirs.extend(t for t in targets if t is not None)
             continue
         found = bd_words(words)
         if found is None:
@@ -452,7 +522,7 @@ def evaluate_guard(command: str, cwd: Path,
                 return False, f"{AUTO_REASON}.{HINT}"
         if verb == "export":
             outputs = flag_values(args, ("-o", "--output"))
-            if len(outputs) != 1 or (base_unknown and not Path(outputs[0]).expanduser().is_absolute()):
+            if len(outputs) != 1 or (base_unknown and to_path(outputs[0], None) is None):
                 return False, f"{EXPORT_REASON}.{HINT}"
             for base in bases:
                 target = to_path(outputs[0], base)
@@ -466,7 +536,8 @@ def evaluate_guard(command: str, cwd: Path,
                 if inside:
                     return False, f"{EXPORT_REASON}.{HINT}"
     if not judged and (unknown or any(in_project(d) is not None for d in dirs)):
-        m = FALLBACK_RE.search(re.sub(r"\"(?:[^\"\\]|\\.)*\"|'[^']*'", '""', command))
+        quoted = r"\"[^\"]*\"|'[^']*'" if powershell else r"\"(?:[^\"\\]|\\.)*\"|'[^']*'"
+        m = FALLBACK_RE.search(re.sub(quoted, '""', command))
         if m:
             return False, f"this command mentions `bd {m.group(1)}` but could not be followed.{HINT}"
     return True, ""
@@ -899,11 +970,17 @@ def hook_cwd(payload: dict) -> Path:
     return Path(payload.get("cwd") or os.getcwd())
 
 
-def read_payload() -> dict:
+def read_payload() -> dict | None:
+    """The hook payload, or None when it is not a JSON object. Claude Code
+    writes UTF-8; Python on Windows would read the pipe with the ANSI code page
+    and garble a non-ASCII project path."""
     try:
-        return json.loads(sys.stdin.read() or "{}")
+        buffer = getattr(sys.stdin, "buffer", None)
+        text = buffer.read().decode("utf-8", errors="replace") if buffer else sys.stdin.read()
+        payload = json.loads(text)
     except (json.JSONDecodeError, OSError):
-        return {}
+        return None
+    return payload if isinstance(payload, dict) else None
 
 
 def session_start_text(root: Path | None, has_password: bool) -> str:
@@ -937,17 +1014,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     args, _extra = parser.parse_known_args(argv)
 
     if args.cmd == "guard":
-        payload = read_payload()
-        command = (payload.get("tool_input") or {}).get("command", "")
-        if "bd" not in command:
-            return 0
-        allow, reason = evaluate_guard(command, hook_cwd(payload))
+        payload = read_payload() or {}
+        command = (payload.get("tool_input") or {}).get("command")
+        if not isinstance(command, str):
+            print("irl-beads: blocked. The hook payload could not be read.", file=sys.stderr)
+            return 2
+        powershell = payload.get("tool_name") == "PowerShell"
+        allow, reason = evaluate_guard(command, hook_cwd(payload), powershell=powershell)
         if not allow:
+            if powershell:  # `NAME=1 command` is not PowerShell syntax
+                reason = reason.replace(OVERRIDE, f"$env:{OVERRIDE};")
             print(f"irl-beads: blocked. {reason}", file=sys.stderr)
             return 2
         return 0
     if args.cmd == "session-start":
-        text = session_start_text(find_project(hook_cwd(read_payload())), bool(stored_password()))
+        text = session_start_text(find_project(hook_cwd(read_payload() or {})), bool(stored_password()))
         if text:
             print(text)
         return 0

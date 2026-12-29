@@ -13,9 +13,6 @@ from typer.testing import CliRunner
 # teammate-gate.py uses a hyphen, so we use importlib to load it.
 _mod = importlib.import_module("teammate-gate")
 check_encoding = _mod.check_encoding
-check_env_files = _mod.check_env_files
-check_agent_dirs = _mod.check_agent_dirs
-classify_violations = _mod.classify_violations
 EnforcementConfig = _mod.EnforcementConfig
 
 runner = CliRunner()
@@ -36,51 +33,20 @@ def test_encoding_check_finds_smart_quotes(tmp_path: Path) -> None:
     """Markdown file containing U+201C left double quotation mark triggers a violation."""
     md = tmp_path / "doc.md"
     md.write_text("Hello \u201cworld\u201d\n", encoding="utf-8")
-    violations = check_encoding([md])
-    assert len(violations) == 1
-    assert violations[0]["type"] == "encoding"
-    assert violations[0]["severity"] == "fixable"
+    assert check_encoding([md]) == [f"{md}: Problematic characters found: U+201C, U+201D"]
 
 
 def test_encoding_check_clean_file(tmp_path: Path) -> None:
     """A markdown file with only ASCII content produces no violations."""
     md = tmp_path / "clean.md"
     md.write_text("# Title\n\nJust plain ASCII text.\n", encoding="utf-8")
-    violations = check_encoding([md])
-    assert len(violations) == 0
+    assert check_encoding([md]) == []
 
 
-def test_env_file_check_finds_env(tmp_path: Path) -> None:
-    """A .env file path triggers a security violation."""
-    env = tmp_path / ".env"
-    violations = check_env_files([env])
-    assert len(violations) == 1
-    assert violations[0]["type"] == "env_files"
-    assert violations[0]["severity"] == "security"
-
-
-def test_agent_dir_check_finds_claude_dir(tmp_path: Path) -> None:
-    """A file inside .claude/ triggers a security violation."""
-    agent_file = tmp_path / ".claude" / "settings.json"
-    violations = check_agent_dirs([agent_file])
-    assert len(violations) == 1
-    assert violations[0]["type"] == "agent_dirs"
-    assert violations[0]["severity"] == "security"
-
-
-def test_classify_violations() -> None:
-    """Mixed violations split correctly into fixable and security buckets."""
-    violations = [
-        {"type": "encoding", "file": "a.md", "message": "smart quotes", "severity": "fixable"},
-        {"type": "env_files", "file": ".env", "message": "env file", "severity": "security"},
-        {"type": "agent_dirs", "file": ".claude/x", "message": "agent dir", "severity": "security"},
-        {"type": "encoding", "file": "b.md", "message": "em dash", "severity": "fixable"},
-    ]
-    fixable, security = classify_violations(violations)
-    assert len(fixable) == 2
-    assert len(security) == 2
-    assert all(v["severity"] == "fixable" for v in fixable)
-    assert all(v["severity"] == "security" for v in security)
+def test_encoding_check_reads_only_markdown(tmp_path: Path) -> None:
+    py = tmp_path / "a.py"
+    py.write_text("x = '" + chr(0x201C) + "'\n", encoding="utf-8")
+    assert check_encoding([py, tmp_path / "missing.md"]) == []
 
 
 # ---------------------------------------------------------------------------
@@ -172,27 +138,46 @@ def test_idle_validates_payload_cwd_not_process_cwd(
     assert seen == [repo]  # config resolved against the payload cwd
 
 
-def test_completed_security_violation_in_payload_cwd(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("path", [".env", ".claude/settings.json"])
+def test_idle_ignores_env_files_and_agent_directories(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path: str
 ) -> None:
-    """.env created in the teammate's worktree -> hard stop JSON on stdout."""
+    """Stopping a teammate for these never undid the change, and it hid the
+    encoding check: a bad .md next to one of them must still be reported."""
     repo = tmp_path / "worktree"
     _init_repo(repo)
-    (repo / ".env").write_text("SECRET=hunter2\n", encoding="utf-8")
-
-    elsewhere = tmp_path / "elsewhere"
-    _init_repo(elsewhere)
-    monkeypatch.chdir(elsewhere)
-
+    (repo / path).parent.mkdir(exist_ok=True)
+    (repo / path).write_text("x\n", encoding="utf-8")
     _patch_config(monkeypatch, [])
 
-    result = runner.invoke(
-        _mod.app, ["completed"], input=json.dumps({"cwd": str(repo)})
-    )
+    result = runner.invoke(_mod.app, ["idle"], input=json.dumps({"cwd": str(repo)}))
+    assert (result.exit_code, result.output) == (0, "")
+
+    (repo / "bad.md").write_text(chr(0x201C) + "\n", encoding="utf-8")
+    result = runner.invoke(_mod.app, ["idle"], input=json.dumps({"cwd": str(repo)}))
+    assert result.exit_code == 2
+    assert "bad.md" in result.output
+
+
+@pytest.mark.parametrize(
+    "config", [{"teammate_validation": False}, {"teammate_checks": []}]
+)
+def test_idle_can_be_switched_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config: dict
+) -> None:
+    repo = tmp_path / "worktree"
+    _init_repo(repo)
+    (repo / "bad.md").write_text(chr(0x201C) + "\n", encoding="utf-8")
+    monkeypatch.setattr(_mod, "resolve_typed", lambda *a, **k: EnforcementConfig(**config))
+    result = runner.invoke(_mod.app, ["idle"], input=json.dumps({"cwd": str(repo)}))
     assert result.exit_code == 0
-    data = json.loads(result.stdout)
-    assert data["continue"] is False
-    assert ".env" in data["stopReason"]
+
+
+def test_only_the_idle_command_remains() -> None:
+    """`idle` must stay a named command: with a single command Typer would
+    reject the name with exit 2, which sends every teammate back to work."""
+    assert runner.invoke(_mod.app, ["idle", "--help"]).exit_code == 0
+    assert "No such command" in runner.invoke(_mod.app, ["completed"]).output
 
 
 def test_idle_malformed_payload_falls_back_to_process_cwd(
@@ -352,21 +337,3 @@ def test_idle_without_teammate_transcript_judges_the_tree(
 
     assert result.exit_code == 2
     assert "notes.md" in result.output
-
-
-def test_security_checks_still_cover_the_whole_tree(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Only the retry-able encoding check is narrowed: a .env anywhere in the
-    tree still hard-stops, because Bash-created files never appear in the
-    transcript's Edit/Write calls."""
-    tree = tmp_path / "session-repo"
-    _init_repo(tree)
-    (tree / ".env").write_text("SECRET=x\n", encoding="utf-8")
-    transcript = _teammate_session(tmp_path)
-    _patch_config(monkeypatch, [])
-
-    result = runner.invoke(_mod.app, ["idle"], input=_teammate_idle(tree, transcript))
-
-    assert result.exit_code == 0
-    assert json.loads(result.stdout)["continue"] is False

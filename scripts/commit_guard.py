@@ -1,5 +1,5 @@
 # /// script
-# dependencies = ["pydantic>=2", "typer>=0.15"]
+# dependencies = []
 # ///
 """Guard against committing files that should be gitignored.
 
@@ -12,39 +12,38 @@ Usage:
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import subprocess
 import sys
-from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from pathlib import Path
-from typing import Callable, Optional
+from typing import TYPE_CHECKING, NamedTuple
 
-import typer
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 sys.path.insert(0, str(Path(__file__).parent))
 from _shared.git_ops import (  # noqa: E402
+    UNREADABLE_REPO_MESSAGE,
     get_repo_root,
     get_staged_files,
     resolve_repo_roots,
     runs_git_command,
 )
-from _shared.hook_payload import BashHookPayload  # noqa: E402
+from _shared.hook_io import print_context, read_shell_call  # noqa: E402
 
-app = typer.Typer(
-    help="Guard against committing files that should be gitignored.",
-    no_args_is_help=True,
-)
+MAX_WARNINGS = 10  # warning lines `post` puts in Claude's context
 
 # ---------------------------------------------------------------------------
 # Patterns table -- edit this to add ignored-path checks
 # ---------------------------------------------------------------------------
 
 
-@dataclass
-class IgnoredPattern:
-    """A single ignored-path pattern.
+class IgnoredPattern(NamedTuple):
+    """A single ignored-path pattern. (A NamedTuple because importing
+    `dataclasses` costs tens of milliseconds on every git command.)
 
     pattern:    fnmatch glob. Trailing '/' means directory (match any path
                 component). No trailing '/' means match the basename.
@@ -59,7 +58,7 @@ class IgnoredPattern:
     pattern: str
     ecosystem: str
     message: str = ""
-    requires: Optional[Callable[[Path], bool]] = field(default=None, repr=False, compare=False)
+    requires: Callable[[Path], bool] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -294,7 +293,7 @@ def matches(file_path: str, pattern: str) -> bool:
 
 def find_violations(
     staged_files: list[str],
-    root: Optional[Path] = None,
+    root: Path | None = None,
 ) -> list[tuple[str, IgnoredPattern]]:
     """Return (file_path, matched_pattern) for every staged file that matches.
 
@@ -328,19 +327,19 @@ def find_violations(
 # ---------------------------------------------------------------------------
 
 
-@app.command()
-def post() -> None:
+def post() -> int:
     """PostToolUse hook: warn if staged files match ignored patterns after git add."""
     try:
-        payload = BashHookPayload.model_validate_json(sys.stdin.read())
-    except Exception:
-        raise typer.Exit(0)
+        command, cwd, powershell = read_shell_call()
+    except ValueError:
+        return 0
 
-    if not runs_git_command(payload.tool_input.command, "add"):
-        raise typer.Exit(0)
+    if not runs_git_command(command, "add", powershell):
+        return 0
 
-    for root in resolve_repo_roots(payload.tool_input.command, payload.cwd):
-        staged = get_staged_files(root)
+    warnings: list[str] = []
+    for root in resolve_repo_roots(command, cwd, "add", powershell):
+        staged = get_staged_files(root) if root else []
         if not staged:
             continue
         for filepath, pat in find_violations(staged, root):
@@ -348,27 +347,33 @@ def post() -> None:
                 f"'{filepath}' is a typically gitignored path ({pat.ecosystem}). "
                 f"Consider adding '{pat.pattern}' to .gitignore and unstaging."
             )
-            typer.echo(f"[commit-guard] WARNING: {msg}", err=True)
+            warnings.append(f"[commit-guard] WARNING: {msg}")
 
-    raise typer.Exit(0)
+    warnings = list(dict.fromkeys(warnings))  # custom messages name no file
+    extra = len(warnings) - MAX_WARNINGS
+    if extra > 0:
+        warnings[MAX_WARNINGS:] = [f"[commit-guard] ... and {extra} more."]
+    print_context("PostToolUse", warnings)
+    return 0
 
 
-@app.command()
-def pre() -> None:
+def pre() -> int:
     """PreToolUse hook: block commit if staged files match ignored patterns."""
     try:
-        payload = BashHookPayload.model_validate_json(sys.stdin.read())
-    except Exception:
-        raise typer.Exit(0)
+        command, cwd, powershell = read_shell_call()
+    except ValueError:
+        return 0
 
-    if not runs_git_command(payload.tool_input.command, "commit"):
-        raise typer.Exit(0)
+    if not runs_git_command(command, "commit", powershell):
+        return 0
 
     # Every repo the commit may run in is judged; the stricter result wins
     # (an optional `cd X; git commit` hop may leave git in the session repo).
-    roots = resolve_repo_roots(payload.tool_input.command, payload.cwd)
+    roots = resolve_repo_roots(command, cwd, "commit", powershell)
     lines: list[str] = []
     for root in roots:
+        if root is None:
+            continue
         staged = get_staged_files(root)
         where = f"{root}: " if len(roots) > 1 else ""
         lines.extend(
@@ -376,52 +381,63 @@ def pre() -> None:
             for fp, pat in find_violations(staged, root)
         )
     if not lines:
-        raise typer.Exit(0)
+        if None in roots:
+            note = UNREADABLE_REPO_MESSAGE.format(guard="commit", what="commit")
+            print_context("PreToolUse", [note])
+        return 0
 
-    typer.echo(
+    print(
         "BLOCKED: Commit includes paths that should be gitignored:\n"
         + "\n".join(lines)
         + "\n\nAdd these patterns to .gitignore and unstage the files before committing.",
-        err=True,
+        file=sys.stderr,
     )
-    raise typer.Exit(2)
+    return 2
 
 
-@app.command()
-def check() -> None:
+def check() -> int:
     """Check if any currently staged files match ignored patterns."""
     staged = get_staged_files()
     if not staged:
-        typer.echo("No files staged.")
-        raise typer.Exit(0)
+        print("No files staged.")
+        return 0
 
     violations = find_violations(staged)
     if not violations:
-        typer.echo(f"All {len(staged)} staged file(s) look clean.")
-        raise typer.Exit(0)
+        print(f"All {len(staged)} staged file(s) look clean.")
+        return 0
 
     lines = [f"  - {fp} ({pat.ecosystem}: {pat.pattern})" for fp, pat in violations]
-    typer.echo(
+    print(
         "Staged files that should be gitignored:\n"
         + "\n".join(lines)
         + "\n\nAdd these patterns to .gitignore and unstage the files before committing.",
     )
-    raise typer.Exit(1)
+    return 1
 
 
-@app.command()
-def rules() -> None:
+def rules() -> int:
     """Print the active ignored-path patterns table."""
     current_eco = ""
     for pat in PATTERNS:
         if pat.ecosystem != current_eco:
             if current_eco:
-                typer.echo("")
-            typer.echo(f"  {pat.ecosystem}:")
+                print("")
+            print(f"  {pat.ecosystem}:")
             current_eco = pat.ecosystem
         note = f"  ({pat.message})" if pat.message else ""
-        typer.echo(f"    {pat.pattern}{note}")
+        print(f"    {pat.pattern}{note}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    commands = parser.add_subparsers(dest="name", required=True)
+    handlers = {"post": post, "pre": pre, "check": check, "rules": rules}
+    for name, handler in handlers.items():
+        commands.add_parser(name, help=handler.__doc__)
+    return handlers[parser.parse_args(argv).name]()
 
 
 if __name__ == "__main__":
-    app()
+    sys.exit(main())

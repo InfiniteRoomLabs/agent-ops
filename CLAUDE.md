@@ -126,8 +126,10 @@ Use the `new-agent` skill, or manually:
 
 Run `uv run pytest` before committing. Testing conventions, the five testing standards
 (S1-S5), and the not-yet-automated manual checks live in **`TESTING.md`**. Standard S1
-(every new top-level `scripts/*.py` ships with its `tests/test_<name>.py`) is
-machine-enforced by `scripts/test-coverage-guard.py`, wired in `.claude/settings.json`.
+(every top-level `scripts/*.py` has its `tests/test_<name>.py`) is a test in the suite.
+`tests/test_hooks_config.py` checks `hooks/hooks.json`. The guards run while you work here
+only if the plugin is loaded: start Claude Code with `claude --plugin-dir .` to run the
+working-tree version (see `CONTRIBUTING.md`).
 
 ## Release Workflow
 
@@ -169,7 +171,11 @@ After bumping: edit `CHANGELOG.md` by hand, add a `## [agency-<new-version>] - Y
 ## Installation
 
 ```bash
-# Install the agency plugin
+# Install the agency plugin (Claude Code 2.1.275 or later)
+/plugin install agency --marketplace InfiniteRoomLabs/agent-ops
+
+# Older versions: add the marketplace first
+/plugin marketplace add InfiniteRoomLabs/agent-ops
 /plugin install agency@infinite-room-labs
 ```
 
@@ -195,6 +201,8 @@ New repos are cut from `InfiniteRoomLabs/template-repo`, which already carries t
   "enabledMcpjsonServers": ["likec4"]
 }
 ```
+
+These settings enable the plugins but do not install them. In each clone, run `claude plugin install <plugin>@<marketplace> --scope project` once per plugin (for example `agency@infinite-room-labs`), or use `--scope user` once to cover every project. A cloud session does not add the marketplaces a repository lists.
 
 This is the canonical default plugin set. `agency` is the only plugin this marketplace ships (`core@infinite-room-labs` never existed); `superpowers` comes from the official marketplace (obra's `superpowers-marketplace` is superseded). `enabledMcpjsonServers` names the project `.mcp.json` servers a fresh clone may start without a prompt; prefer it over `enableAllProjectMcpServers`.
 

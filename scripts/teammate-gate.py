@@ -1,22 +1,19 @@
 # /// script
 # dependencies = ["pydantic>=2", "typer>=0.15", "pyyaml>=6"]
 # ///
-"""Validate subagent output on TeammateIdle and TaskCompleted hooks.
+"""Send a teammate back to fix encoding artifacts before it goes idle.
 
-Discovers changed files via ``git status --porcelain`` and runs encoding,
-env-file, and agent-directory checks.
+TeammateIdle hook for agent teams. Checks the .md files the teammate wrote for
+characters that should be ASCII (smart quotes, dashes, ...).
 
-The encoding check (the only one that makes a teammate retry) is scoped to
-the files the teammate itself wrote, read from its own transcript, so a
-teammate is never sent back to fix files it did not touch -- possibly ones
-it must not touch, which loops forever. The security checks keep judging
-the whole changed tree. Without a locatable transcript, the encoding check
-falls back to the whole changed tree too.
+The check is scoped to the files the teammate itself wrote, read from its own
+transcript, so a teammate is never sent back to fix files it did not touch --
+possibly ones it must not touch, which loops forever. Without a locatable
+transcript it falls back to every changed file (``git status --porcelain``).
 
 Exit behavior:
-  - Clean:             exit 0, no output
-  - Fixable violations (encoding): exit 2 + message on stderr (teammate retries)
-  - Security violations (.env, agent dirs): exit 0 + JSON on stdout (hard stop)
+  - Clean:      exit 0, no output
+  - Violations: exit 2 + message on stderr (teammate retries)
 """
 
 from __future__ import annotations
@@ -31,30 +28,18 @@ sys.path.insert(0, str(Path(__file__).parent))
 import typer
 from _shared.encoding import find_encoding_artifacts, format_artifact_codepoints  # noqa: E402
 from _shared.frontmatter_config import resolve_typed  # noqa: E402
+from _shared.hook_io import read_stdin  # noqa: E402
 from pydantic import BaseModel, Field
 
-app = typer.Typer(
-    help="Validate subagent output for TeammateIdle / TaskCompleted hooks.",
-    no_args_is_help=True,
-)
+app = typer.Typer(no_args_is_help=True)
 
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
 
-AGENT_DIRS = {
-    ".claude",
-    ".codex",
-    ".gemini",
-    ".cursor",
-    ".qwen",
-    ".opencode",
-    ".windsurf",
-    ".kilocode",
-    ".augment",
-    ".roo",
-    ".amazonq",
-}
+@app.callback()
+def _main() -> None:
+    """Validate a teammate's files before it goes idle (TeammateIdle hook)."""
+    # The callback keeps `idle` a named command. Without it Typer folds a
+    # single command into the program and rejects the name with exit 2.
+
 
 # ---------------------------------------------------------------------------
 # Config
@@ -63,9 +48,8 @@ AGENT_DIRS = {
 
 class EnforcementConfig(BaseModel):
     teammate_validation: bool = True
-    teammate_checks: list[str] = Field(
-        default_factory=lambda: ["encoding", "env_files", "agent_dirs"]
-    )
+    # "encoding" is the only check; other names are ignored.
+    teammate_checks: list[str] = Field(default_factory=lambda: ["encoding"])
 
 
 # ---------------------------------------------------------------------------
@@ -73,13 +57,10 @@ class EnforcementConfig(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-def check_encoding(files: list[Path]) -> list[dict]:
-    """Check .md files for problematic characters.
-
-    Returns a list of violation dicts with keys:
-      type, file, message, severity
-    """
-    violations: list[dict] = []
+def check_encoding(files: list[Path]) -> list[str]:
+    """Check .md files for problematic characters. Returns one
+    "<file>: <what was found>" line per bad file."""
+    violations: list[str] = []
     for f in files:
         if f.suffix != ".md":
             continue
@@ -90,81 +71,19 @@ def check_encoding(files: list[Path]) -> list[dict]:
         found = find_encoding_artifacts(content)
         if found:
             chars_desc = format_artifact_codepoints(found)
-            violations.append(
-                {
-                    "type": "encoding",
-                    "file": str(f),
-                    "message": f"Problematic characters found: {chars_desc}",
-                    "severity": "fixable",
-                }
-            )
+            violations.append(f"{f}: Problematic characters found: {chars_desc}")
     return violations
-
-
-def check_env_files(files: list[Path]) -> list[dict]:
-    """Check for .env file creation.
-
-    Returns a list of violation dicts with severity "security".
-    """
-    violations: list[dict] = []
-    for f in files:
-        if f.name == ".env" or f.name.startswith(".env."):
-            violations.append(
-                {
-                    "type": "env_files",
-                    "file": str(f),
-                    "message": f"Environment file created or modified: {f.name}",
-                    "severity": "security",
-                }
-            )
-    return violations
-
-
-def check_agent_dirs(files: list[Path]) -> list[dict]:
-    """Check for files inside agent directories.
-
-    Returns a list of violation dicts with severity "security".
-    """
-    violations: list[dict] = []
-    for f in files:
-        for part in f.parts:
-            if part in AGENT_DIRS:
-                violations.append(
-                    {
-                        "type": "agent_dirs",
-                        "file": str(f),
-                        "message": f"File in agent directory: {part}/",
-                        "severity": "security",
-                    }
-                )
-                break
-    return violations
-
-
-def classify_violations(
-    violations: list[dict],
-) -> tuple[list[dict], list[dict]]:
-    """Split violations into (fixable, security) by severity field."""
-    fixable = [v for v in violations if v["severity"] == "fixable"]
-    security = [v for v in violations if v["severity"] == "security"]
-    return fixable, security
 
 
 # ---------------------------------------------------------------------------
-# Shared validation logic
+# Which files to judge
 # ---------------------------------------------------------------------------
-
-CHECK_REGISTRY: dict[str, type] = {
-    "encoding": check_encoding,  # type: ignore[dict-item]
-    "env_files": check_env_files,  # type: ignore[dict-item]
-    "agent_dirs": check_agent_dirs,  # type: ignore[dict-item]
-}
 
 
 def _read_payload() -> dict:
     """The hook's stdin JSON payload; ``{}`` when missing or malformed."""
     try:
-        payload = json.loads(sys.stdin.read())
+        payload = json.loads(read_stdin())
     except Exception:
         return {}
     return payload if isinstance(payload, dict) else {}
@@ -174,8 +93,8 @@ def _payload_cwd(payload: dict) -> Path:
     """The payload's ``cwd``, else the process cwd.
 
     Teammates run in worktrees: validating the PROCESS cwd inspects the wrong
-    tree (security checks silently bypassed, or a clean teammate blocked for
-    other people's files).
+    tree (a bad file missed, or a clean teammate blocked for other people's
+    files).
     """
     raw = payload.get("cwd", "")
     return Path(raw) if isinstance(raw, str) and raw else Path.cwd()
@@ -261,81 +180,33 @@ def _get_changed_files(cwd: Path | None = None) -> list[Path]:
     return files
 
 
-def _validate(payload: dict) -> None:
-    """Run all configured checks for the teammate described by ``payload``
-    (against the tree at its ``cwd``) and exit."""
-    cwd = _payload_cwd(payload)
-    config = resolve_typed(EnforcementConfig, "enforcement", cwd=cwd)
-
-    if not config.teammate_validation:
-        raise typer.Exit(0)
-
-    rel_files = _get_changed_files(cwd)
-
-    # Absolute paths for checks that read file contents / report locations;
-    # repo-relative paths for the agent-dir check so directory components of
-    # the worktree's own location can never false-match AGENT_DIRS.
-    abs_files = [cwd / f for f in rel_files]
-
-    # The encoding check judges what the teammate wrote, wherever it wrote
-    # it; the whole changed tree only when its transcript is not available.
-    transcript = teammate_transcript(payload)
-    encoding_files = (
-        abs_files
-        if transcript is None
-        else [f for f in files_edited_in_transcript(transcript) if f.is_file()]
-    )
-    targets = {"agent_dirs": rel_files, "encoding": encoding_files}
-
-    all_violations: list[dict] = []
-    for check_name in config.teammate_checks:
-        check_fn = CHECK_REGISTRY.get(check_name)
-        if check_fn is not None:
-            all_violations.extend(check_fn(targets.get(check_name, abs_files)))
-
-    if not all_violations:
-        raise typer.Exit(0)
-
-    fixable, security = classify_violations(all_violations)
-
-    # Security violations take precedence -- hard stop via stdout JSON
-    if security:
-        reasons = [v["message"] for v in security]
-        payload = {
-            "continue": False,
-            "stopReason": "Security violation(s): " + "; ".join(reasons),
-        }
-        typer.echo(json.dumps(payload))
-        raise typer.Exit(0)
-
-    # Fixable violations -- exit 2 with message on stderr so teammate retries
-    if fixable:
-        messages = [f"  - {v['file']}: {v['message']}" for v in fixable]
-        typer.echo(
-            "Encoding violations found. Fix before continuing:\n"
-            + "\n".join(messages),
-            err=True,
-        )
-        raise typer.Exit(2)
-
-    raise typer.Exit(0)
-
-
 # ---------------------------------------------------------------------------
-# Typer commands
+# Typer command
 # ---------------------------------------------------------------------------
 
 
 @app.command()
 def idle() -> None:
     """TeammateIdle hook entry point. Reads JSON payload from stdin."""
-    _validate(_read_payload())
+    payload = _read_payload()
+    cwd = _payload_cwd(payload)
+    config = resolve_typed(EnforcementConfig, "enforcement", cwd=cwd)
+    if not config.teammate_validation or "encoding" not in config.teammate_checks:
+        raise typer.Exit(0)
 
+    # Judge what the teammate wrote, wherever it wrote it; the whole changed
+    # tree only when its transcript is not available.
+    transcript = teammate_transcript(payload)
+    if transcript is None:
+        files = [cwd / f for f in _get_changed_files(cwd)]
+    else:
+        files = [f for f in files_edited_in_transcript(transcript) if f.is_file()]
 
-@app.command()
-def completed() -> None:
-    """TaskCompleted hook entry point. Reads JSON payload from stdin."""
-    _validate(_read_payload())
+    violations = check_encoding(files)
+    if violations:
+        lines = "\n".join(f"  - {v}" for v in violations)
+        typer.echo(f"Encoding violations found. Fix before continuing:\n{lines}", err=True)
+        raise typer.Exit(2)
 
 
 if __name__ == "__main__":
