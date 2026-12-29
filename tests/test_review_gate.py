@@ -66,10 +66,10 @@ def reply(lane: str, verdict: str, blocking: list[str] | None = None) -> dict[st
     }
 
 
-def replies(**changed: Any) -> dict[str, Any]:
-    """Every lane passing, except those given (`code_review=None` drops one)."""
+def replies(changed: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Every lane passing, except those given (`{"code-review": None}` drops one)."""
     all_passing = {lane: reply(lane, verdict) for lane, verdict in PASSING.items()}
-    return {**all_passing, **{name.replace("_", "-"): value for name, value in changed.items()}}
+    return {**all_passing, **(changed or {})}
 
 
 def node() -> str:
@@ -184,8 +184,10 @@ def test_phase_0_may_be_a_number() -> None:
         {key: value for key, value in ARGS.items() if key != "head"},
         {**ARGS, "workOrders": {"qa": "qa.md"}},
         {**ARGS, "phase": "../2"},
+        {**ARGS, "phase": "."},
+        {**ARGS, "phase": ".."},
     ],
-    ids=["no-args", "empty-model", "no-head", "missing-work-orders", "phase-is-a-path"],
+    ids=["no-args", "empty-model", "no-head", "missing-work-orders", "phase-is-a-path", "dot", "dot-dot"],
 )
 def test_bad_args_stop_before_any_agent(args: Any) -> None:
     out = run(args)
@@ -205,7 +207,7 @@ def test_every_lane_passing_passes() -> None:
 
 @pytest.mark.parametrize("lane", LANES)
 def test_a_lane_that_returns_nothing_is_not_passed(lane: str) -> None:
-    result = run(answers=replies(**{lane.replace("-", "_"): None}))["result"]
+    result = run(answers=replies({lane: None}))["result"]
     assert result["verdict"] == "NEEDS WORK"
     assert result["notPassed"] == [lane]
     missing = next(entry for entry in result["lanes"] if entry["lane"] == lane)
@@ -222,11 +224,12 @@ def test_a_lane_that_returns_nothing_is_not_passed(lane: str) -> None:
         ("code-review", reply("code-review", "APPROVE", ["1. src/a.py:3 drops the last row"])),
         ("qa", {**reply("qa", "PASS"), "report": "docs/notes.md"}),
         ("simplify", {**reply("simplify", "OPTIONAL"), "report": ""}),
+        ("qa", {**reply("qa", "PASS"), "report": "old-docs/phases/2/reports/qa.md"}),
     ],
-    ids=["changes", "block", "qa-fails", "pass-with-blocker", "other-file", "no-file"],
+    ids=["changes", "block", "qa-fails", "pass-with-blocker", "other-file", "no-file", "other-folder"],
 )
 def test_a_lane_that_did_not_pass_fails_the_gate(lane: str, answer: dict[str, Any]) -> None:
-    result = run(answers=replies(**{lane.replace("-", "_"): answer}))["result"]
+    result = run(answers=replies({lane: answer}))["result"]
     assert result["verdict"] == "NEEDS WORK"
     assert result["notPassed"] == [lane]
 
@@ -234,11 +237,11 @@ def test_a_lane_that_did_not_pass_fails_the_gate(lane: str, answer: dict[str, An
 @pytest.mark.parametrize("verdict", ["APPLY-RECOMMENDED", "OPTIONAL", "DO-NOT-APPLY"])
 def test_simplification_advice_never_fails_the_gate(verdict: str) -> None:
     advice = reply("simplify", verdict, ["1. src/a.py:9 use the shared helper"])
-    result = run(answers=replies(simplify=advice))["result"]
+    result = run(answers=replies({"simplify": advice}))["result"]
     assert result["verdict"] == "PASS"
     assert result["lanes"][1]["blocking"] == advice["blocking"]
 
 
 def test_a_windows_report_path_is_accepted() -> None:
     answer = {**reply("qa", "PASS"), "report": "C:\\work\\repo\\docs\\phases\\2\\reports\\qa.md"}
-    assert run(answers=replies(qa=answer))["result"]["verdict"] == "PASS"
+    assert run(answers=replies({"qa": answer}))["result"]["verdict"] == "PASS"

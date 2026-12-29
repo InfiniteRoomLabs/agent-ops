@@ -28,7 +28,7 @@ const missing = [
   ...['repo', 'phase', 'base', 'head', 'model'].filter(key => (input[key] ?? '') === ''),
   ...LANES.filter(({ lane }) => !(input.workOrders || {})[lane]).map(({ lane }) => `workOrders.${lane}`),
 ]
-if ((input.phase ?? '') !== '' && !/^[\w.-]+$/.test(input.phase)) missing.push('phase as one folder name')
+if ((input.phase ?? '') !== '' && !/^(?!\.{1,2}$)[\w.-]+$/.test(input.phase)) missing.push('phase as one folder name')
 if (missing.length) throw new Error(`review-gate needs: ${missing.join(', ')}`)
 
 const reportPath = lane => `docs/phases/${input.phase}/reports/${lane}.md`
@@ -72,12 +72,14 @@ const results = await parallel(LANES.filter(spec => spec.phase === 'Review').map
 phase('QA')
 results.push(...(await parallel(LANES.filter(spec => spec.phase === 'QA').map(review))))
 
-// A lane that returned nothing, or wrote no report where it belongs, has not passed.
+// A lane that returned nothing, or names no report where it belongs, has not
+// passed. A script has no file access, so it cannot check that the file exists.
 const lanes = LANES.map(({ lane, passes, advice }, i) => {
   const result = results[i]
   if (!result) return { lane, verdict: 'NO REPORT', passed: false, blocking: [], report: reportPath(lane) }
-  const written = String(result.report).replaceAll('\\', '/').endsWith(reportPath(lane))
-  const passed = written && passes.includes(result.verdict) && (advice || result.blocking.length === 0)
+  const named = String(result.report).replaceAll('\\', '/')
+  const inPlace = named === reportPath(lane) || named.endsWith(`/${reportPath(lane)}`)
+  const passed = inPlace &&passes.includes(result.verdict) && (advice || result.blocking.length === 0)
   return { lane, verdict: result.verdict, passed, blocking: result.blocking, report: result.report }
 })
 const notPassed = lanes.filter(entry => !entry.passed).map(entry => entry.lane)

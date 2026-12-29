@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -78,6 +79,8 @@ class TestLog:
             (f"two\nlines {SECRET}", "(other)"),
             ("x" * 200, "(other)"),
             (["a list"], "(other)"),
+            (f"please look at {SECRET}", "(other)"),
+            ("two words", "(other)"),
         ],
     )
     def test_only_a_name_is_logged_as_the_type(self, agent_type: Any, logged: str) -> None:
@@ -100,6 +103,30 @@ class TestLog:
         for agent_type in ("Explore", "Plan"):
             hook(monkeypatch, tmp_path, json.dumps(payload(subagent_type=agent_type)).encode())
         assert [line["agent_type"] for line in lines(tmp_path)] == ["Explore", "Plan"]
+
+
+def test_lines_from_processes_running_at_once_all_arrive(tmp_path: Path) -> None:
+    """Parallel dispatches start one hook process each."""
+    count = 24
+    env = {**os.environ, "CLAUDE_PLUGIN_DATA": str(tmp_path)}
+    started = [
+        subprocess.Popen([sys.executable, str(SCRIPT), "log"], stdin=subprocess.PIPE, env=env)
+        for _ in range(count)
+    ]
+    # Every process is waiting on stdin, so they all write at about the same time.
+    for number, process in enumerate(started):
+        assert process.stdin is not None
+        process.stdin.write(json.dumps(payload(subagent_type=f"agent-{number}")).encode())
+        process.stdin.close()
+    assert [process.wait(timeout=60) for process in started] == [0] * count
+    sent = {f"agent-{number}" for number in range(count)}
+    if sys.platform == "win32":
+        # Append is not atomic here, so a line can be overwritten: `summary`
+        # says so, and counts what is left of one as unreadable.
+        kept = [str(e["agent_type"]) for e in dl.entries([tmp_path])[0]]
+        assert kept and set(kept) <= sent and len(kept) == len(set(kept))
+    else:
+        assert sorted(line["agent_type"] for line in lines(tmp_path)) == sorted(sent)
 
 
 class TestNeverFails:
@@ -158,6 +185,26 @@ class TestSummary:
         header, *rows = [row.split() for row in out.splitlines() if row.startswith("  ")]
         assert header == ["agent", "type", "total", "without", "model"]
         assert rows == [["general-purpose", "3", "2"], ["Explore", "1", "0"]]
+
+    def test_counts_lines_that_are_not_entries_as_unreadable(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self.write(tmp_path, ("2030-01-01", "Plan", False))
+        other = [
+            "5",
+            "[]",
+            '"text"',
+            "{}",
+            '{"date": "2030-01-01", "model_set": true}',
+            '{"date": 1, "agent_type": "Plan", "model_set": true}',
+        ]
+        with (tmp_path / dl.LOG_NAME).open("a", encoding="utf-8") as log:
+            log.write("\n" + "\n".join(other) + "\n")
+        assert dl.main(["summary", "--data-dir", str(tmp_path)]) == 0
+        out = capsys.readouterr().out
+        assert "1 dispatches" in out
+        # The six above and the half line `write` leaves.
+        assert "7 unreadable lines skipped" in out
 
     def test_finds_the_log_of_an_installed_irl_plugin(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]

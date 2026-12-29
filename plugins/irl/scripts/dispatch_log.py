@@ -16,7 +16,9 @@ start without the Agent tool are not counted.
 
 Subcommands:
   log       hook entrypoint: reads the payload on stdin, never fails the call
-  summary   print the counts
+  summary   print the counts. They can be a little low on Windows: appending is
+            not atomic there, so dispatches that start at the same moment can
+            overwrite each other's lines
 """
 
 from __future__ import annotations
@@ -31,9 +33,9 @@ from datetime import date
 from pathlib import Path
 
 LOG_NAME = "dispatch-log.jsonl"
-# A name such as `agency:engineering:code-reviewer`. Anything else, a path or a
-# sentence with a newline, is not written down.
-AGENT_TYPE = re.compile(r"[\w:. -]{1,100}")
+# A name such as `agency:engineering:code-reviewer`: no spaces, no slashes. Free
+# text or a path is not written down.
+AGENT_TYPE = re.compile(r"[\w:.-]{1,100}")
 
 
 def entry(payload: object, *, today: str) -> dict[str, object] | None:
@@ -62,8 +64,13 @@ def log() -> None:
         return
     folder = Path(data_dir)
     folder.mkdir(parents=True, exist_ok=True)
-    with (folder / LOG_NAME).open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(line) + "\n")
+    # Parallel dispatches run this at the same time: one write of the whole line.
+    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0)
+    handle = os.open(folder / LOG_NAME, flags, 0o600)
+    try:
+        os.write(handle, (json.dumps(line) + "\n").encode("utf-8"))
+    finally:
+        os.close(handle)
 
 
 def data_dirs() -> list[Path]:
@@ -72,24 +79,42 @@ def data_dirs() -> list[Path]:
     return sorted((config / "plugins" / "data").glob("irl-*"))
 
 
-def entries(folders: list[Path]) -> list[dict[str, object]]:
-    """Every readable line of the logs in `folders`."""
+def is_entry(value: object) -> bool:
+    return (
+        isinstance(value, dict)
+        and isinstance(value.get("date"), str)
+        and isinstance(value.get("agent_type"), str)
+        and isinstance(value.get("model_set"), bool)
+    )
+
+
+def entries(folders: list[Path]) -> tuple[list[dict[str, object]], int]:
+    """The entries of the logs in `folders`, and how many other lines they hold."""
     found = []
-    for log_file in (folder / LOG_NAME for folder in folders):
+    unreadable = 0
+    for folder in folders:
+        log_file = folder / LOG_NAME
         if not log_file.is_file():
             continue
         for text in log_file.read_text(encoding="utf-8", errors="replace").splitlines():
-            try:
-                found.append(json.loads(text))
-            except ValueError:
+            if not text.strip():
                 continue
-    return found
+            try:
+                value = json.loads(text)
+            except ValueError:
+                value = None
+            if is_entry(value):
+                found.append(value)
+            else:
+                unreadable += 1
+    return found, unreadable
 
 
-def summary(found: list[dict[str, object]]) -> str:
+def summary(found: list[dict[str, object]], unreadable: int = 0) -> str:
     """The counts, the agent types with the most dispatches first."""
+    skipped = [f"{unreadable} unreadable lines skipped"] if unreadable else []
     if not found:
-        return "No dispatches logged."
+        return "\n".join(["No dispatches logged.", *skipped])
     total = Counter(str(e["agent_type"]) for e in found)
     without = Counter(str(e["agent_type"]) for e in found if not e["model_set"])
     days = sorted(str(e["date"]) for e in found)
@@ -99,6 +124,7 @@ def summary(found: list[dict[str, object]]) -> str:
         [
             f"{len(found)} dispatches, {days[0]} to {days[-1]}",
             f"{without.total()} without model ({share}%)",
+            *skipped,
             "",
             f"  {'agent type':<{width}}  total  without model",
             *(f"  {name:<{width}}  {count:>5}  {without[name]:>13}" for name, count in total.most_common()),
@@ -110,7 +136,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("log", help="hook entrypoint")
-    report = commands.add_parser("summary", help="print the counts")
+    report = commands.add_parser(
+        "summary",
+        help="print the counts",
+        description="Print the counts. On Windows they can be a little low: dispatches "
+        "that start at the same moment can overwrite each other's lines.",
+    )
     report.add_argument("--data-dir", type=Path, help="the plugin data directory to read")
     args = parser.parse_args(argv)
 
@@ -121,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
         except Exception:
             pass
     else:
-        print(summary(entries([args.data_dir] if args.data_dir else data_dirs())))
+        print(summary(*entries([args.data_dir] if args.data_dir else data_dirs())))
     return 0
 
 

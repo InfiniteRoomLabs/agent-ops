@@ -172,6 +172,8 @@ A hook guards the private issue database: `bd` commands that would push or expor
 uv run plugins/irl/scripts/dispatch_log.py summary
 ```
 
+On Windows the counts can be a little low: agents started at the same moment can overwrite each other's lines.
+
 ## `agency`
 
 To hand one task to a specialist, type `@` and pick the agent from the list, or ask for it by name. To run a whole session as one agent, start Claude Code with it from your shell:
@@ -208,6 +210,8 @@ An agent's full name is `agency:<division>:<name>`:
 No plugin here adds worktree hooks; Claude Code's own git worktrees apply. Add `.claude/worktrees/` to your `.gitignore`. A new worktree starts from the remote default branch; to start it from your local `HEAD`, set `"worktree": {"baseRef": "head"}` in `.claude/settings.json`.
 
 ## Contributing and testing
+
+`workbench` and `agency` ship eval cases in their `evals/` folders, which check that a request reaches the right skill or agent, or none. From a clone, run a plugin's cases with `claude plugin eval plugins/workbench` or `claude plugin eval plugins/agency` (Claude Code 2.1.269 or later). **A run makes model calls on your account**, three runs with the plugin and three without for each case by default; `--runs 1 --ablation none` runs each once.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to change a plugin and load it from a clone, and [TESTING.md](TESTING.md) for the test suite, which also runs in CI.
 
