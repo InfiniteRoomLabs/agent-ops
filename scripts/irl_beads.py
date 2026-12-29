@@ -299,11 +299,15 @@ EXPORT_REASON = "`bd export` writes the issues into the repository; export outsi
 FALLBACK_RE = re.compile(r"\b(?i:bd)(?:\.exe)?\b[^|;&\n]*\b(dolt\s+push|dolt\s+remote\s+add|sync\.remote|export|edit)\b")
 HERE_STRING_RE = re.compile(r"@(['\"])[ \t]*\r?\n.*?^\1@", re.DOTALL | re.MULTILINE)
 # Quoted text or an escaped character, else (group 1) a comment.
-BASH_COMMENT_RE = re.compile(r"""'[^']*'|"(?:[^"\\]|\\.)*"|\\.|(?<![^\s;&|(])(#[^\n]*)""", re.DOTALL)
+BASH_COMMENT_RE = re.compile(
+    r"""\$'(?:[^'\\]|\\.)*'|'[^']*'|"(?:[^"\\]|\\.)*"|\\.|(?<![^\s;&|(])(#[^\n]*)""", re.DOTALL)
 PS_COMMENT_RE = re.compile(r"""'[^']*'|"(?:[^"`]|`.)*"|`.|(<#.*?#>|(?<![^\s;&|(])#[^\n]*)""", re.DOTALL)
 # Group 1: the first line. Group 2: the quote of the tag. Group 4: the body.
 HEREDOC_RE = re.compile(r"^([^\n]*<<-?\s*(['\"]?)(\w+)\2[^\n]*\n)(.*?)^[ \t]*\3\b", re.DOTALL | re.MULTILINE)
-SHELL_RE = re.compile(r"(?<![\w.-])(?:ba|da|k|z|s)?sh\b")
+# A command that runs what a heredoc wrote: a shell, or a script made executable or run in place.
+RUNS_SCRIPT_RE = re.compile(r"(?<![\w.-])(?:ba|da|k|z|s)?sh\b|(?:^|[;&|(\n])\s*(?:\./|(?:\.|source|chmod)\s)")
+# Spellings of the directory the command is in, or (the repository root) of one above it.
+HERE_RE = re.compile(r"\$?\((?:git rev-parse --show-toplevel|pwd|Get-Location)\)|`pwd`|\$PWD\b|\$\{PWD\}", re.I)
 HOPS = {"cd", "chdir", "pushd", "sl", "set-location", "push-location"}  # PowerShell ignores case
 
 
@@ -314,11 +318,13 @@ def strip_comments(command: str, powershell: bool = False) -> str:
 
 def strip_heredocs(command: str) -> str:
     """Drop heredoc bodies that are data. One may be run, and stays, when the
-    command also names a shell (`bash <<EOF`, or `bash x.sh` after writing
+    rest of the command runs a script (`bash <<EOF`, or `./x.sh` after writing
     x.sh), or when it holds a substitution under an unquoted tag."""
+    rest = BASH_COMMENT_RE.sub("_", HEREDOC_RE.sub(r"\1", command))  # without quoted text
+    runs_script = RUNS_SCRIPT_RE.search(rest) is not None
+
     def keep(m: re.Match[str]) -> str:
-        runs = (SHELL_RE.search(command, 0, m.start(4)) or SHELL_RE.search(command, m.end(4))
-                or (not m.group(2) and re.search(r"\$\(|`", m.group(4))))
+        runs = runs_script or (not m.group(2) and re.search(r"\$\(|`", m.group(4)))
         return m.group(0) if runs else m.group(1)
     return HEREDOC_RE.sub(keep, command)
 
@@ -329,11 +335,13 @@ def simple_commands(command: str, powershell: bool = False) -> list[list[str]] |
     if powershell:  # the backtick escapes, and the backslash is an ordinary character
         command = strip_comments(HERE_STRING_RE.sub("_", command), powershell)
         command = re.sub(r"`\r?\n", " ", command)
+        command = HERE_RE.sub(".", command)
+        command = re.sub(r"\$\{([\w:]+)\}", r"$\1", command)  # its braces would split the command
         command = re.sub(r"\$[\w:]+\s*=(?!=)", " ; ", command)  # `$x = bd ...` runs bd
     else:
         command = strip_comments(command)
         command = re.sub(r"(?<!\\)((?:\\\\)*)\\\r?\n", r"\1", command)  # a continued line is one command
-        command = command.replace("`", " ;$ ")
+        command = HERE_RE.sub(".", command).replace("`", " ;$ ")
     # A substitution starts a command. Its `$` stays, so that a quoted path
     # built from one (cd "$(cat p)") is still seen as known only to the shell.
     command = command.replace("\n", " ; ").replace("$(", " ;$ ")
@@ -363,7 +371,7 @@ def to_path(raw: str, base: Path | None) -> Path | None:
     if drive and os.name == "nt":
         raw = f"{drive.group(1).upper()}:/{drive.group(2)}"
     path = Path(raw).expanduser()
-    if path.is_absolute():
+    if path.is_absolute() or raw.startswith("/"):  # pathlib on Windows wants a drive
         return path
     return base / path if base is not None else None
 
@@ -427,6 +435,9 @@ def hop_targets(args: list[str]) -> list[str]:
     """The directories a hop may go to, most likely first; empty when none is
     named. A word behind a flag may be the flag's value (`-ErrorAction Stop`)
     or the directory (`-PassThru C:\\x`), so it counts too, but last."""
+    redirect = next((n for n, arg in enumerate(args) if set(arg) <= set("<>&")), None)
+    if redirect is not None:  # `2>$null`: the stream, the arrow and its target
+        args = args[:redirect - 1 if redirect and args[redirect - 1] in ("1", "2", "*") else redirect]
     likely: list[str] = []
     behind_flag: list[str] = []
     after_flag = False
@@ -511,7 +522,7 @@ def evaluate_guard(command: str, cwd: Path,
                 return False, f"{AUTO_REASON}.{HINT}"
         if verb == "export":
             outputs = flag_values(args, ("-o", "--output"))
-            if len(outputs) != 1 or (base_unknown and not Path(outputs[0]).expanduser().is_absolute()):
+            if len(outputs) != 1 or (base_unknown and to_path(outputs[0], None) is None):
                 return False, f"{EXPORT_REASON}.{HINT}"
             for base in bases:
                 target = to_path(outputs[0], base)
