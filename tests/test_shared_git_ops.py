@@ -439,6 +439,9 @@ _BASH, _POWERSHELL = False, True
     [
         (_BASH, 'bd close a --reason "see \\"PR #12\\"" && {c} -m "x"'),
         (_BASH, 'bd close a --reason "say \\"don\'t\\" x" && {c} -m "it\'s"'),
+        (_BASH, "echo $'don\\'t # x' && {c} -m y"),
+        (_BASH, "\\{c} -m x"),  # a leading backslash skips an alias
+        (_BASH, "ls; \\{c} -m x"),
         (_BASH, "echo it\\'s && {c} -m 'x'"),
         (_BASH, 'echo 5\\" && {c} -m "x"'),
         (_POWERSHELL, 'Write-Host "see `"PR #12`""; {c} -m "x"'),
@@ -739,12 +742,79 @@ def test_candidates_hop_behind_a_flag_or_keyword(two_dirs, powershell: bool, for
     assert candidate_cwds(command, base, "commit", powershell) == [target, base]
 
 
-def test_candidates_arguments_of_a_computed_hop_are_not_its_target(two_dirs) -> None:
-    """The hop is ignored, like any hop the hook cannot read. It must not go
-    to the first directory named inside the parentheses."""
+@pytest.mark.parametrize("join", ["; ", " && "])
+@pytest.mark.parametrize(
+    "powershell,hop",
+    [
+        (_BASH, 'cd "$AGENT_OPS_UNSET"'),
+        (_BASH, "cd ${AGENT_OPS_UNSET}/x"),
+        (_BASH, "cd $(cat p.txt)"),
+        (_BASH, "cd `cat p.txt`"),
+        (_BASH, "WT=$(mktemp -d) && cd $WT"),
+        (_BASH, "cd $AGENT_OPS_UNSET && cd sub"),  # relative to an unknown directory
+        (_POWERSHELL, "Set-Location (Join-Path '{d}' 'other')"),  # not to {d}
+        (_POWERSHELL, "Push-Location -ErrorAction Stop $wt.FullName"),
+    ],
+)
+def test_candidates_unreadable_hop_is_none(
+    two_dirs, powershell: bool, hop: str, join: str
+) -> None:
+    """Like an unreadable `git -C`: the session repository is not judged."""
     base, target = two_dirs
-    command = f"Set-Location (Join-Path '{target.parent}' 'other'); git commit"
-    assert candidate_cwds(command, base, "commit", _POWERSHELL) == [base]
+    (base / "sub").mkdir()
+    command = hop.replace("{d}", str(target.parent)) + join + "git commit"
+    assert candidate_cwds(command, base, "commit", powershell) == [None]
+
+
+def test_candidates_leaving_an_unreadable_hop(two_dirs) -> None:
+    """What follows is known again: an absolute hop, or the way back."""
+    base, target = two_dirs
+    assert candidate_cwds(f"cd $X && cd {target} && git commit", base, "commit") == [target]
+    assert candidate_cwds(f"cd $X && git -C {target} commit", base, "commit") == [target]
+    assert candidate_cwds("pushd $X; ls; popd; git commit", base, "commit") == [base]
+
+
+def test_candidates_keyword_as_an_argument_starts_no_hop(two_dirs) -> None:
+    base, target = two_dirs
+    command = f"echo then cd {target} && git commit"
+    assert candidate_cwds(command, base, "commit") == [base]
+
+
+def test_candidates_missing_literal_hop_still_judges_the_session(two_dirs) -> None:
+    """That cd is certain to fail, and after `;` git runs all the same."""
+    base, _ = two_dirs
+    assert candidate_cwds("cd /no/such/dir; git commit", base, "commit") == [base]
+
+
+@pytest.mark.parametrize(
+    "hop",
+    [
+        "cd ${AGENT_OPS_HOP}",
+        "cd ${AGENT_OPS_HOP}/",
+        'cd "${AGENT_OPS_HOP}"',
+        "AGENT_OPS_X={t}; cd ${AGENT_OPS_X}",
+        "AGENT_OPS_X={t} && pushd ${AGENT_OPS_X} >/dev/null 2>&1",
+    ],
+)
+def test_candidates_hop_to_a_braced_variable(two_dirs, monkeypatch, hop: str) -> None:
+    base, target = two_dirs
+    monkeypatch.setenv("AGENT_OPS_HOP", str(target))
+    command = hop.replace("{t}", target.as_posix()) + " && git commit"
+    assert candidate_cwds(command, base, "commit") == [target]
+
+
+@pytest.mark.parametrize("hop", ["cd $(git rev-parse --show-toplevel)", 'cd "$(pwd)"', "cd $PWD"])
+def test_candidates_hop_to_the_current_directory(two_dirs, hop: str) -> None:
+    base, _ = two_dirs
+    assert candidate_cwds(f"{hop} && git commit", base, "commit") == [base]
+
+
+def test_candidates_home_from_the_environment_wins(two_dirs, monkeypatch) -> None:
+    """Git Bash uses $HOME when it is set, even if the profile is elsewhere."""
+    base, target = two_dirs
+    monkeypatch.setenv("HOME", str(target.parent))
+    monkeypatch.setenv("USERPROFILE", str(base))
+    assert candidate_cwds("cd ${HOME}/other && git commit", base, "commit") == [target]
 
 
 def test_candidates_repeated_dash_c_chains(two_dirs) -> None:
@@ -878,10 +948,9 @@ def test_effective_cwd_nonexistent_dir_hop_is_ignored(tmp_path: Path) -> None:
     assert effective_cwd(cmd, tmp_path) == tmp_path
 
 
-def test_effective_cwd_relative_hop_after_bad_hop_stays_anchored(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.delenv("AGENT_OPS_UNSET_P", raising=False)
+def test_effective_cwd_relative_hop_after_bad_hop_stays_anchored(tmp_path: Path) -> None:
     (tmp_path / "sub").mkdir()
-    cmd = f"cd $AGENT_OPS_UNSET_P && cd sub && {_COMMIT} -m x"
+    cmd = f"cd {tmp_path}/no/such/dir && cd sub && {_COMMIT} -m x"
     assert effective_cwd(cmd, tmp_path) == tmp_path / "sub"
 
 

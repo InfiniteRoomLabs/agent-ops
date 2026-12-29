@@ -634,10 +634,11 @@ class TestPowerShell:
         rf"Microsoft.PowerShell.Management\Set-Location {PS_REPO};",
         # The guard cannot read these targets, so each may be the project.
         "Set-Location (Join-Path $x 'repo');",
-        "Push-Location (git rev-parse --show-toplevel);",
+        "Push-Location (Resolve-Path $x);",
         'Set-Location "$(Get-Content p.txt)";',
         "Set-Location ${repo};",
         "Set-Location;",
+        "Set-Location $x 2>$null;",
     ])
     def test_hop_with_a_flag_a_block_or_an_unreadable_target(self, hop: str) -> None:
         assert not _ps(f"{hop} bd dolt push")
@@ -671,6 +672,10 @@ class TestPowerShell:
         "bd dolt push",
         r"Set-Location C:\elsewhere; bd dolt push",
         r"Set-Location -ErrorAction Stop C:\elsewhere; bd dolt push",
+        r"Set-Location C:\elsewhere 2>$null; bd dolt push",
+        r"Set-Location C:\elsewhere *> $null; bd dolt push",
+        "Push-Location (git rev-parse --show-toplevel); bd dolt push",
+        "Set-Location (Get-Location); bd dolt push",
         r"Set-Location C:\path; bd dolt push",
     ])
     def test_outside_a_project_is_allowed(self, command: str) -> None:
@@ -680,6 +685,10 @@ class TestPowerShell:
         rf"bd -C {PS_REPO} dolt push",
         rf"& C:\tools\bd.exe -C {PS_REPO} dolt push",
         rf"BD -C {PS_REPO} dolt push",
+        "bd -C ${repo} dolt push",
+        "bd -C ${env:REPO} dolt push",
+        f"Set-Location {PS_REPO}; bd --db ${{db}} dolt push",
+        f"Set-Location {PS_REPO} 2>$null; bd dolt push",
         f"Set-Location {PS_REPO}; bd dolt `\npush",
         f"Set-Location {PS_REPO}; Start-Process bd -ArgumentList 'dolt push'",
         "Set-Location $env:REPO; bd dolt push",  # unknown directory: fail closed
@@ -778,8 +787,47 @@ class TestUnreadableBashHop:
         assert ib.evaluate_guard(f"{hop} bd ready", BASE, lambda d: None)[0]
 
 
+class TestCurrentDirectorySpellings:
+    """`cd "$(git rev-parse --show-toplevel)"` is a common prefix, and the
+    guard knows that directory: it looks for the project from there upwards."""
+
+    HOPS = ['cd "$(git rev-parse --show-toplevel)"', "cd $(git rev-parse --show-toplevel)", "cd $(pwd)",
+            'cd "$PWD"', "cd ${PWD}", "cd `pwd`"]
+
+    @pytest.mark.parametrize("hop", HOPS)
+    def test_outside_a_project(self, hop: str) -> None:
+        assert ib.evaluate_guard(f"{hop} && bd dolt push", BASE, lambda d: None)[0]
+
+    @pytest.mark.parametrize("hop", HOPS)
+    def test_inside_a_project(self, hop: str, tmp_path: Path) -> None:
+        def in_project(d: Path) -> Path | None:
+            return tmp_path if tmp_path == d or tmp_path in d.parents else None
+
+        def allowed(command: str) -> bool:
+            return ib.evaluate_guard(f"{hop} && {command}", tmp_path, in_project)[0]
+
+        assert not allowed("bd dolt push")
+        assert not allowed("bd export -o x.jsonl")
+        assert allowed("bd export -o ../x.jsonl")
+        assert allowed("bd export -o /somewhere/x.jsonl")
+
+    def test_export_to_an_absolute_path_after_an_unreadable_hop(self, tmp_path: Path) -> None:
+        def in_project(d: Path) -> Path | None:
+            return tmp_path if tmp_path == d or tmp_path in d.parents else None
+
+        def allowed(target: str) -> bool:
+            return ib.evaluate_guard(f"cd $X && bd export -o {target}", tmp_path, in_project)[0]
+
+        assert allowed("/somewhere/x.jsonl")  # absolute in Bash, whatever Windows says
+        assert not allowed("x.jsonl")
+        assert not allowed(f"{tmp_path.as_posix()}/x.jsonl")
+
+
 class TestHeredocs:
     @pytest.mark.parametrize("command", [
+        "bd create --title 'fix zsh prompt' --body-file - <<'EOF'\n# x\nnever bd dolt push\nEOF",
+        "cat > a.md <<'EOF'\nnever bd edit\nEOF\ncat > b.md <<'EOF'\nuse bash here\nEOF",
+        "cat > ./docs/a.md <<'EOF'\nnever bd edit\nEOF",
         "bd create --title x --body-file - <<'EOF'\n# Heading\nblock bd dolt push\nEOF",
         "cat > d.md <<'EOF'\n# Beads\n- Never `bd edit` (hangs)\nEOF",
         "cat > d.md <<EOF\nNever run bd dolt push here.\nEOF",
@@ -794,6 +842,10 @@ class TestHeredocs:
         "cat <<'EOF' | sh -s\nbd dolt push\nEOF",
         "ssh host <<EOF\nbd dolt push\nEOF",
         "cat > push.sh <<'EOF'\nbd dolt push\nEOF\nbash push.sh",
+        "cat > push.sh <<'EOF'\n#!/bin/sh\nbd dolt push\nEOF\nchmod +x push.sh && ./push.sh",
+        "cat > push.sh <<'EOF'\nbd dolt push\nEOF\n./push.sh",
+        "cat > push.sh <<'EOF'\nbd dolt push\nEOF\nsource push.sh",
+        "cat > push.sh <<'EOF'\nbd dolt push\nEOF\n. push.sh",
         "cat <<EOF\n$(bd dolt push)\nEOF",  # an unquoted tag: the shell runs this
         "cat <<EOF\n`bd dolt push`\nEOF",
         "cat <<'EOF' && bd dolt push\nx\nEOF",
