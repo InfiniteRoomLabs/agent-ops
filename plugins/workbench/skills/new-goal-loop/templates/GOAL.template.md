@@ -15,7 +15,7 @@ Run with `/goal complete everything in @GOAL.md, or stop after <N> turns`. Pick 
 >    - <deliverable> -- <acceptance criterion>
 >    - Acceptance: <gate command> green in <scope> on a clean tree.
 > 3. **Four-lane gate** -- dispatch code-review, simplification, and security lanes in parallel (read-only), then the QA lane (the only lane that runs the gate); all `general-purpose`, **`model: "<one tier above implementer>"`**. Work orders from `docs/phases/_templates/`; dispatch without `name:`. Each lane writes its full report once to `docs/phases/<n>/reports/<lane>.md` (required: it is the only full copy) and answers with only the verdict, blocking findings and path. Triage from the files, ONE fix commit `fix(<slug>): apply the review-gate findings`, commit the reports, re-run the gate, commit the new QA report before merging, confirm `git status --porcelain` is empty.
-> 4. **Ship** -- merge `phase-<n>/<slug>` into `main` with `--no-ff` (body summarises gate results); update `CHANGELOG.md` + `docs/progress.md`; push; confirm CI green. Then **retarget THIS file to Phase <n+1>** (see *Self-advance*) and commit it with the docs.
+> 4. **Ship** -- merge `phase-<n>/<slug>` into `main` with `--no-ff` (body summarises gate results); update `<changelog>` + `docs/progress.md`; push; confirm CI green. Then **retarget THIS file to Phase <n+1>** (see *Self-advance*) and commit it with the docs.
 >
 > **Done when:** <phase-specific done criteria>, CI green, the gate green locally on a clean tree, `docs/progress.md` + changelogs updated, **and `GOAL.md` retargeted to Phase <n+1>.** **Also done when** the `## Blocked on user` section below names one concrete action only the user can take and the lead has committed it and stopped -- a parked attended step is a clean exit, not a failure. **Or stop after <N> turns.** **Stop only** for that, for the turn limit, for a genuine decision you + an advisor skill cannot confidently make, or for a permission the harness will not grant.
 >
@@ -63,7 +63,7 @@ The phases the user signed off. This is the ceiling: the loop runs these and sto
 | Phase | Branch | Implementer -> Reviewers | Effort | Notes |
 |---|---|---|---|---|
 | **<n> <name>** | `phase-<n>/<slug>` | <impl> -> <reviewer> | <trivial|low|med|high> | <scope; attended?> |
-| **<last> History scrub** | `phase-<last>/history-scrub` | opus -> fable | low | **Attended.** Always the final row. `repo-guards:public-readiness` over tree + full history + commit messages; `git filter-repo --replace-text` with the redaction term list; force-push EVERY remote (internal mirrors included); re-clone. Precondition for any visibility flip. |
+| **<last> History scrub** | `phase-<last>/history-scrub` | opus -> fable | low | **Attended.** Always the final row. Scan tree + full history + commit messages for secrets, internal hosts, private names and the operator's redaction terms (with a skill for it, if the session has one); `git filter-repo --replace-text` and `--replace-message`; scan again until clean; force-push EVERY remote (internal mirrors included); re-clone. Precondition for any visibility flip. |
 
 **Batch option:** <phases that may run together in one attended run, if any>.
 
