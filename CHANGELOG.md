@@ -34,7 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   | `/find-agent`, `registry.yaml` | The `@` list for agents, `/skills` for skills |
   | Config tamper guard | Claude Code's protected paths. It does not cover `bypassPermissions` mode or a script that writes a settings file |
   | Crash audit log and elicitation gate | No replacement |
-  | `/architecture`, `/debug`, `/deploy-checklist`, `/documentation`, `/incident-response`, `/standup`, `/system-design`, `/tech-debt`, `/testing-strategy` | Anthropic's `engineering` plugin: `claude plugin install engineering --marketplace anthropics/knowledge-work-plugins` |
+  | `/architecture`, `/debug`, `/deploy-checklist`, `/documentation`, `/incident-response`, `/standup`, `/system-design`, `/tech-debt`, `/testing-strategy` | Anthropic's `engineering` plugin: `claude plugin install engineering --marketplace anthropics/knowledge-work-plugins` (Claude Code 2.1.292 or later) |
   | `/code-review` | The built-in `/code-review`, or the `engineering` plugin |
   | NEXUS: `/nexus`, `/nexus-sprint`, `/nexus-micro`, `strategy/`, the `orchestrator` agent | See the next table |
 
@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   | Security audit of a whole repository | Anthropic's `claude-security` plugin: `/plugin install claude-security@claude-plugins-official` |
   | Marketing campaign, performance investigation, UX improvement | No replacement |
 
+- **Protections that end.** MCP requests that match `mcp.block_patterns` are no longer declined or logged. Nothing blocks removing hooks or `permissions.deny` rules, or turning on `disableAllHooks`. The options these scripts read in `CLAUDE.md` frontmatter are now ignored: `mcp.block_patterns`, `mcp.audit_elicitations`, `enforcement.protected_settings`, `enforcement.blocked_settings`, `audit.stop_failures` and `audit.log_path`.
 - **Worktrees:** Claude Code's own worktrees start from the remote default branch, not your local `HEAD`. Set `"worktree": {"baseRef": "head"}` in `.claude/settings.json` to keep the old behaviour (`new-goal-loop` and `project-onboard` now write it), and add `.claude/worktrees/` to `.gitignore`.
 - You can delete leftover `settings-snapshot-*.json` files in `~/.claude/projects/<project>/memory/audit/`; only the config tamper guard used them.
 - `tools/add_coordination_tools.py`, the one-off script that added the tool names removed above.

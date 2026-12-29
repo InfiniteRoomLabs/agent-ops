@@ -30,11 +30,16 @@ SOURCES = sorted(
 # relative links point into those repositories.
 TEMPLATE_DIR = "templates"
 
-FENCED_BLOCK = re.compile(r"^([ \t]*)(`{3,}|~{3,}).*?^\1\2", re.MULTILINE | re.DOTALL)
+# The closing fence may be indented differently from the opening one.
+FENCED_BLOCK = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1", re.MULTILINE | re.DOTALL)
 INLINE_CODE = re.compile(r"`[^`\n]*`")
-MARKDOWN_LINK = re.compile(r"\[[^\]\n]*\]\(<?([^)>\s]+)>?[^)\n]*\)")
+# Link text may wrap onto the next line, but not across a blank one.
+MARKDOWN_LINK = re.compile(r"\[(?:[^\]\n]|\n(?![ \t]*\n))*\]\(<?([^)>\s]+)>?[^)\n]*\)")
+# `[label]: target`, the definition behind a reference-style link.
+LINK_DEFINITION = re.compile(r"^ {0,3}\[[^\]^\n]+\]:[ \t]*<?([^>\s]+)", re.MULTILINE)
 PLUGIN_PATH = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT\}/([\w./-]*\w)")
-AGENCY_NAME = re.compile(r"(?<![\w-])agency:([a-z0-9][a-z0-9-]*(?::[a-z0-9][a-z0-9-]*)*)")
+# The name runs to the last word character, so `agency:standupX` is not `standup`.
+AGENCY_NAME = re.compile(r"(?<![\w-])agency:([a-z0-9][\w-]*(?::[a-z0-9][\w-]*)*)")
 
 
 def known_names() -> set[str]:
@@ -59,7 +64,7 @@ def missing_links(path: Path, text: str) -> list[str]:
         return missing
     # A link inside code is an example, not a link.
     prose = INLINE_CODE.sub("", FENCED_BLOCK.sub("", text))
-    for link in MARKDOWN_LINK.findall(prose):
+    for link in MARKDOWN_LINK.findall(prose) + LINK_DEFINITION.findall(prose):
         target = link.split("#", 1)[0]
         if not target or "://" in target or target.startswith(("mailto:", "$", "<", "{")):
             continue
@@ -88,3 +93,22 @@ def test_a_dead_link_and_an_unknown_name_are_caught():
         "no-such-file.md",
     ]
     assert AGENCY_NAME.findall(text) == ["no-such"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[a link whose text\nwraps](no-such-file.md)",
+        "[gone][ref]\n\n[ref]: no-such-file.md",
+        # Were the fence not seen as closed, the second block would swallow the link.
+        "```\ncode\n  ```\n[gone](no-such-file.md)\n```\nmore\n```\n",
+    ],
+    ids=["wrapped-text", "reference-style", "uneven-fence"],
+)
+def test_other_forms_of_dead_link_are_caught(text: str):
+    assert missing_links(ROOT / "README.md", text) == ["no-such-file.md"]
+
+
+def test_a_name_that_only_starts_like_a_real_one_is_unknown():
+    assert AGENCY_NAME.findall("run agency:standupX.") == ["standupX"]
+    assert "standupX" not in known_names()

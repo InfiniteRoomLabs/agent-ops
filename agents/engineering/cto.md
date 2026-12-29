@@ -5,7 +5,7 @@ tools: Glob, Grep, Read, WebSearch, WebFetch, Agent, SendMessage, TaskStop
 color: red
 tags:
   function: [engineering, executive]
-  scenario: [infrastructure, architecture, devops-team, system-design]
+  scenario: [infrastructure, architecture, system-design]
   custom: [leadership, strategy, delegation, org-chart, trade-offs]
 ---
 

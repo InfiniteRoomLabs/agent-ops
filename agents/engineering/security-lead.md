@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Bash, Skill, SendMessage
 color: yellow
 tags:
   function: [engineering]
-  scenario: [security-review, infrastructure, devops-team, application-security]
+  scenario: [security-review, infrastructure, application-security]
   custom: [security, audit, compliance, org-chart, threat-modeling]
 ---
 

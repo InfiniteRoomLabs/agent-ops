@@ -5,7 +5,7 @@ tools: Glob, Grep, Read, Write, Edit, Bash, Agent, SendMessage
 color: green
 tags:
   function: [engineering]
-  scenario: [ci-cd, pipeline, devops-team, automation]
+  scenario: [ci-cd, pipeline, automation]
   custom: [github-actions, automation, builds, org-chart, deployment]
 ---
 

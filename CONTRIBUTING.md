@@ -32,7 +32,7 @@ Every agent MUST have this frontmatter:
 ---
 description: One-line trigger text that tells Claude Code when to spawn this agent
 model: sonnet                          # opus | sonnet | haiku
-tools: Glob, Grep, Read, LS           # comma-separated tool access
+tools: Glob, Grep, Read               # comma-separated tool access
 color: cyan                            # visual indicator
 tags:
   function: [engineering]              # business function
@@ -45,7 +45,7 @@ tags:
 
 | Tier | When to Use |
 |------|-------------|
-| opus | Executives, orchestrators, agents making architectural decisions |
+| opus | Executives, agents making architectural decisions |
 | sonnet | Most specialists -- the default tier |
 | haiku | Interns, simple validation tasks, research lookups |
 
@@ -53,9 +53,9 @@ tags:
 
 | Agent Type | Tools |
 |-----------|-------|
-| Read-only (reviewers, analysts) | Glob, Grep, Read, LS, WebSearch, WebFetch |
-| Writing (developers, engineers) | Glob, Grep, Read, LS, Write, Edit, Bash |
-| Web-focused (marketing, sales) | Glob, Grep, Read, LS, WebSearch, WebFetch |
+| Read-only (reviewers, analysts) | Glob, Grep, Read, WebSearch, WebFetch |
+| Writing (developers, engineers) | Glob, Grep, Read, Write, Edit, Bash |
+| Web-focused (marketing, sales) | Glob, Grep, Read, WebSearch, WebFetch |
 | Advisory (coaches, mentors) | Read, WebSearch, WebFetch |
 
 ### Agent Body Structure
