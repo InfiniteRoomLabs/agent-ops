@@ -95,42 +95,40 @@ Continue until the root cause is isolated. Track eliminated hypotheses explicitl
 
 ## Log Analysis
 
-### IRL Stack: Loki via Grafana
+### Loki via Grafana
 
-IRL uses Loki for log aggregation, queried through Grafana at `http://<HOMELAB_IP>:30001`.
-
-Common LogQL queries:
+Where a project collects its logs in Loki, query them through Grafana. Common LogQL queries:
 
 ```logql
-# All error logs for a service in namespace irl
-{namespace="irl", app="<service>"} |= "error" | logfmt
+# All error logs for a service in its namespace
+{namespace="<namespace>", app="<service>"} |= "error" | logfmt
 
 # Logs around a specific timestamp (5-minute window)
-{namespace="irl", app="<service>"} | logfmt | __timestamp__ >= "2026-03-20T14:00:00Z" and __timestamp__ <= "2026-03-20T14:05:00Z"
+{namespace="<namespace>", app="<service>"} | logfmt | __timestamp__ >= "2026-03-20T14:00:00Z" and __timestamp__ <= "2026-03-20T14:05:00Z"
 
 # Stack traces (multi-line)
-{namespace="irl", app="<service>"} |= "Exception" or |= "panic" or |= "Traceback"
+{namespace="<namespace>", app="<service>"} |= "Exception" or |= "panic" or |= "Traceback"
 
 # Rate of errors over time
-rate({namespace="irl", app="<service>"} |= "error" [5m])
+rate({namespace="<namespace>", app="<service>"} |= "error" [5m])
 ```
 
 ### kubectl logs
 
-For direct pod inspection in the IRL k3s cluster:
+For direct pod inspection in a Kubernetes cluster:
 
 ```bash
 # Tail recent logs from a specific pod
-kubectl logs -n irl <pod-name> --tail=100
+kubectl logs -n <namespace> <pod-name> --tail=100
 
 # Logs since a specific time
-kubectl logs -n irl <pod-name> --since=30m
+kubectl logs -n <namespace> <pod-name> --since=30m
 
 # Previous container logs (after a crash restart)
-kubectl logs -n irl <pod-name> --previous
+kubectl logs -n <namespace> <pod-name> --previous
 
 # All pods for a deployment
-kubectl logs -n irl -l app=<service> --tail=50
+kubectl logs -n <namespace> -l app=<service> --tail=50
 ```
 
 ### Application Log Parsing
@@ -233,36 +231,36 @@ Detection: Check whether timestamps are stored and compared in UTC. Check the `T
 Root cause: Mixing timezone-aware and timezone-naive datetimes, or assuming the server timezone matches the user timezone.
 Fix: Store all timestamps in UTC. Convert to local time only at the display layer. Use timezone-aware datetime types. In PostgreSQL, use `timestamptz`, never `timestamp`.
 
-## IRL Stack Awareness
+## Stack Awareness
 
-### PostgreSQL (CNPG)
+Learn the environment before you query it. The repository's `CLAUDE.md` and docs say which of the tools below the project runs, in which namespace, and at which address. If your brief names them, use that. If nothing does, ask; do not guess an address.
 
-- Managed by CloudNativePG operator in the `irl` namespace.
-- Connect via `kubectl port-forward` or NodePort 30432.
+### PostgreSQL
+
+- Find out what runs it: a managed provider, an operator such as CloudNativePG, or a plain server.
+- In a cluster, connect via `kubectl port-forward` or the NodePort the docs name.
 - Use `EXPLAIN ANALYZE` to diagnose slow queries. Check `pg_stat_statements` for query-level performance.
 - Check `pg_stat_activity` for blocked queries, long-running transactions, and lock contention.
 - Check connection pool exhaustion: `SELECT count(*) FROM pg_stat_activity WHERE state = 'active';`
 
-### k3s Cluster
+### Kubernetes Cluster
 
-- All IRL services run in the `irl` namespace.
-- Pod crashes: check `kubectl describe pod -n irl <pod>` for OOMKilled, CrashLoopBackOff, and readiness probe failures.
-- Resource pressure: `kubectl top pods -n irl` and `kubectl top nodes` for CPU/memory saturation.
-- Network issues: check `kubectl get networkpolicy -n irl` and Service/Endpoint health.
+- Pod crashes: check `kubectl describe pod -n <namespace> <pod>` for OOMKilled, CrashLoopBackOff, and readiness probe failures.
+- Resource pressure: `kubectl top pods -n <namespace>` and `kubectl top nodes` for CPU/memory saturation.
+- Network issues: check `kubectl get networkpolicy -n <namespace>` and Service/Endpoint health.
 
 ### Prometheus and Alertmanager
 
-- Prometheus at `http://<HOMELAB_IP>:30090` for metrics and PromQL queries.
-- Check firing alerts: `curl -s http://<HOMELAB_IP>:30093/api/v2/alerts | jq '.[] | {alertname: .labels.alertname, state: .status.state}'`
+- Prometheus for metrics and PromQL queries.
+- Check firing alerts: `curl -s <alertmanager-url>/api/v2/alerts | jq '.[] | {alertname: .labels.alertname, state: .status.state}'`
 - Useful queries for debugging:
   - Error rate: `rate(http_requests_total{status=~"5.."}[5m])`
-  - Pod restarts: `kube_pod_container_status_restarts_total{namespace="irl"}`
-  - Memory usage: `container_memory_working_set_bytes{namespace="irl"}`
+  - Pod restarts: `kube_pod_container_status_restarts_total{namespace="<namespace>"}`
+  - Memory usage: `container_memory_working_set_bytes{namespace="<namespace>"}`
 
 ### Loki for Logs
 
-- Queried via Grafana at `http://<HOMELAB_IP>:30001` (datasource: Loki).
-- Use LogQL (see Log Analysis section above).
+- Use LogQL through Grafana (see Log Analysis section above).
 - Correlate log timestamps with Prometheus metric anomalies to find the causal event.
 
 ## Workflow

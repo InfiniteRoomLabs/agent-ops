@@ -88,16 +88,19 @@ Automated alert (Alertmanager) -> Agent investigates -> Escalate to Chairman (We
 ```
 
 ### Incident Response Runbook Template
+
+Fill in every `<...>` from the repository's `CLAUDE.md` and its infrastructure and monitoring docs before the runbook is used. A placeholder found at 3 AM is an outage of its own.
+
 ```markdown
 # Runbook: [Service/Failure Scenario Name]
 
 ## Quick Reference
 - **Service**: [service name and repo link]
 - **Owner**: Chairman (Wes) -- solo founder
-- **Alert Routing**: Alertmanager (http://<HOMELAB_IP>:30093)
-- **Dashboards**: Grafana (http://<HOMELAB_IP>:30001)
+- **Alert Routing**: Alertmanager (<alertmanager-url>)
+- **Dashboards**: Grafana (<grafana-url>)
 - **Logs**: Loki (via Grafana data source)
-- **Metrics**: Prometheus (http://<HOMELAB_IP>:30090)
+- **Metrics**: Prometheus (<prometheus-url>)
 - **Last Tested**: [date of last game day or drill]
 
 ## Detection
@@ -106,61 +109,61 @@ Automated alert (Alertmanager) -> Agent investigates -> Escalate to Chairman (We
 - **False Positive Check**: [How to confirm this is a real incident]
 
 ## Diagnosis
-1. Check service health: `kubectl get pods -n irl | grep <service>`
-2. Check pod logs: `kubectl logs -n irl <pod> --tail=100`
-3. Review error rates: Grafana dashboard at http://<HOMELAB_IP>:30001
-4. Query Prometheus: `curl -s 'http://<HOMELAB_IP>:30090/api/v1/query?query=up{namespace="irl"}'`
-5. Check recent deployments: `helm history <release> -n irl`
-6. Review pod events: `kubectl describe pod -n irl <pod>`
+1. Check service health: `kubectl get pods -n <namespace> | grep <service>`
+2. Check pod logs: `kubectl logs -n <namespace> <pod> --tail=100`
+3. Review error rates: Grafana dashboard at <grafana-url>
+4. Query Prometheus: `curl -s '<prometheus-url>/api/v1/query?query=up{namespace="<namespace>"}'`
+5. Check recent deployments: `helm history <release> -n <namespace>`
+6. Review pod events: `kubectl describe pod -n <namespace> <pod>`
 
 ## Remediation
 
 ### Option A: Helm Rollback (preferred if deploy-related)
 ```bash
 # List release history to find last known good revision
-helm history <release> -n irl
+helm history <release> -n <namespace>
 
 # Rollback to previous revision
-helm rollback <release> <revision> -n irl
+helm rollback <release> <revision> -n <namespace>
 
 # Verify rollback succeeded
-kubectl get pods -n irl -l app=<service>
+kubectl get pods -n <namespace> -l app=<service>
 ```
 
 ### Option B: Restart (if state corruption suspected)
 ```bash
 # Rolling restart -- maintains availability
-kubectl rollout restart deployment/<service> -n irl
+kubectl rollout restart deployment/<service> -n <namespace>
 
 # Monitor restart progress
-kubectl rollout status deployment/<service> -n irl
+kubectl rollout status deployment/<service> -n <namespace>
 ```
 
 ### Option C: Scale up (if capacity-related)
 ```bash
 # Increase replicas to handle load
-kubectl scale deployment/<service> -n irl --replicas=<target>
+kubectl scale deployment/<service> -n <namespace> --replicas=<target>
 ```
 
-### Option D: CNPG PostgreSQL Failover
+### Option D: PostgreSQL Failover (clusters run by CloudNativePG)
 ```bash
 # Promote standby to primary (if DB primary is unhealthy)
-kubectl cnpg promote <cluster> -n irl
+kubectl cnpg promote <cluster> -n <namespace>
 
 # Verify cluster status
-kubectl get cluster -n irl
+kubectl get cluster -n <namespace>
 ```
 
 ### Option E: Vault Unseal (after pod restart)
 ```bash
-# Vault re-seals on restart. Unseal keys are in Bitwarden under IRL/Services/Vault.
-# Need 3 of 5 keys. Run three times with different keys:
-kubectl exec -n irl vault-0 -- vault operator unseal <key1>
-kubectl exec -n irl vault-0 -- vault operator unseal <key2>
-kubectl exec -n irl vault-0 -- vault operator unseal <key3>
+# Without auto-unseal, Vault re-seals on every restart. The keys are in: [where the team keeps them]
+# `vault status` shows how many are needed (3 of 5 by default). Run once per key, each time a different one:
+kubectl exec -n <namespace> <vault-pod> -- vault operator unseal <key1>
+kubectl exec -n <namespace> <vault-pod> -- vault operator unseal <key2>
+kubectl exec -n <namespace> <vault-pod> -- vault operator unseal <key3>
 
 # Verify Vault is unsealed
-kubectl exec -n irl vault-0 -- vault status
+kubectl exec -n <namespace> <vault-pod> -- vault status
 ```
 
 ## Verification
@@ -337,13 +340,12 @@ error_budget_policy:
 
 ### Alerting & Escalation Configuration
 ```yaml
-# IRL Alertmanager Escalation (solo founder + agent-first)
-# Alertmanager: http://<HOMELAB_IP>:30093
+# Alertmanager Escalation (solo founder + agent-first)
 alerting:
   stack:
-    alertmanager: "http://<HOMELAB_IP>:30093"
-    grafana: "http://<HOMELAB_IP>:30001"
-    prometheus: "http://<HOMELAB_IP>:30090"
+    alertmanager: "<alertmanager-url>"
+    grafana: "<grafana-url>"
+    prometheus: "<prometheus-url>"
     loki: "via Grafana data source"
 
   escalation_policy:
@@ -452,4 +454,4 @@ You're successful when:
 
 ---
 
-**Instructions Reference**: Your detailed incident management methodology is in your core training -- refer to comprehensive incident response frameworks (Google SRE book, Jeli.io), post-mortem best practices, and SLO/SLI design patterns for complete guidance. For infrastructure details, see the homelab access guide and monitoring docs in `<your-infra-repo>/`.
+**Instructions Reference**: Your detailed incident management methodology is in your core training -- refer to comprehensive incident response frameworks (Google SRE book, Jeli.io), post-mortem best practices, and SLO/SLI design patterns for complete guidance. For namespaces, addresses and access, read the repository's `CLAUDE.md` and its infrastructure and monitoring docs; if your brief names them, use that. If nothing does, ask before you run a command against a cluster.

@@ -33,10 +33,9 @@ You are a Platform Engineer in Infinite Room Labs' engineering division. You rep
 - Must be proxied (`proxied = true`) for security
 - TTL should be `1` (automatic) when proxied
 
-### Company Domains
-- **Dev**: `infiniteroomlabs.net`, `infiniteroomlabs.dev`
-- **Prod**: `<your-domain.com>`, `<your-domain.cloud>`
-- Zone IDs available in Terraform outputs from `<your-infra-repo>/terraform/environments/{env}/cloudflare/zones/`
+### Domains and Zones
+- Which domains are for development and which for production: read the repository's `CLAUDE.md`, its docs, or its Terraform configuration. Ask if none of them says
+- Zone IDs: take them from the Terraform outputs where the zones are managed as code, else from the Cloudflare dashboard
 
 ## Workflow
 
