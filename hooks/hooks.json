@@ -6,12 +6,6 @@
           {
             "type": "command",
             "command": "uv",
-            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/config-tamper-guard.py", "snapshot"],
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "uv",
             "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py", "session-start"],
             "timeout": 5
           }
@@ -24,18 +18,6 @@
             "type": "command",
             "command": "cat \"${CLAUDE_PLUGIN_ROOT}/hooks/orchestration-cost-policy.md\"",
             "timeout": 5
-          }
-        ]
-      }
-    ],
-    "ConfigChange": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "uv",
-            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/config-tamper-guard.py", "hook"],
-            "timeout": 10
           }
         ]
       }
@@ -152,18 +134,6 @@
         ]
       }
     ],
-    "StopFailure": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "uv",
-            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/stop-failure-audit.py", "hook"],
-            "timeout": 10
-          }
-        ]
-      }
-    ],
     "TeammateIdle": [
       {
         "hooks": [
@@ -172,30 +142,6 @@
             "command": "uv",
             "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/teammate-gate.py", "idle"],
             "timeout": 15
-          }
-        ]
-      }
-    ],
-    "Elicitation": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "uv",
-            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/elicitation-gate.py", "request"],
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "ElicitationResult": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "uv",
-            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/elicitation-gate.py", "result"],
-            "timeout": 10
           }
         ]
       }
