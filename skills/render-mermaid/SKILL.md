@@ -9,7 +9,7 @@ description: >
   the user is merely writing, editing, pasting, or reviewing mermaid
   syntax in source files -- that work does not need rendering and the
   skill would burn tokens and time for no reason.
-allowed-tools: Bash, Write, Read
+allowed-tools: Bash(uv run "${CLAUDE_PLUGIN_ROOT}/skills/render-mermaid/render_mermaid.py" *), Write, Read
 tags:
   function: [engineering, creative, operations]
   scenario: [diagram-rendering, visualization, dev-experience]
@@ -28,12 +28,12 @@ Trigger ONLY if the user clearly asks to **see** the diagram. "Write a mermaid d
 
 | Source                                  | Command |
 |-----------------------------------------|---------|
-| Existing `.mmd` file                    | `uv run ${CLAUDE_PLUGIN_ROOT}/skills/render-mermaid/render_mermaid.py from-file <path>` |
+| Existing `.mmd` file                    | `uv run "${CLAUDE_PLUGIN_ROOT}/skills/render-mermaid/render_mermaid.py" from-file <path>` |
 | Fenced ```mermaid block in conversation | Pipe via heredoc to `from-stdin --name <stem>` |
 | Want SVG/PNG instead of PDF             | Add `--format svg` or `--format png` |
 | Don't auto-open                         | Add `--no-open` |
 
-The renderer writes to `~/Downloads/<stem>.<ext>` (snap-Firefox-readable) and runs `xdg-open` detached so the tool call returns immediately.
+The renderer writes to `~/Downloads/<stem>.<ext>` (snap-Firefox-readable) and opens it with the default viewer (`os.startfile` on Windows, a detached `xdg-open` elsewhere) so the tool call returns immediately.
 
 ## Workflow
 

@@ -1,6 +1,6 @@
 ---
 description: Use when a bootstrapped/calm-company product or business model needs an honest viability verdict. Underwrites inside the founder's stated constraints (no VC, ethics-first) rather than arguing with them. Forged via the persona-forge skill (2026-06-10 Employa-Bot analysis, first PoC of the pattern).
-tools: WebSearch, WebFetch, Read, Glob, Grep, Agent, EnterPlanMode, ExitPlanMode, SendMessage, TaskCreate, TaskGet, TaskUpdate, TaskList, TaskOutput
+tools: WebSearch, WebFetch, Read, Glob, Grep, Agent, SendMessage
 model: inherit
 color: yellow
 tags:

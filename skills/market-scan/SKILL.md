@@ -31,7 +31,7 @@ Define the boundaries of the analysis:
 
 ### Phase 2: Landscape Mapping
 
-Use `mcp__jina__parallel_search_web` with diverse queries to find ALL players, not just the obvious ones. Run at least three rounds of parallel searches:
+Use WebSearch with diverse queries to find ALL players, not just the obvious ones. Run at least three rounds of parallel searches (several WebSearch calls in one message):
 
 **Round 1 -- Direct discovery:**
 - "[category] companies"
@@ -52,16 +52,13 @@ Use `mcp__jina__parallel_search_web` with diverse queries to find ALL players, n
 - "[category] product hunt"
 - "[category] G2 reviews"
 
-Use `mcp__jina__deduplicate_strings` to collapse duplicate company mentions across all search results.
-
 ### Phase 3: Deep Analysis
 
 For the top 5-10 players identified in Phase 2, conduct deep analysis on each:
 
-1. Use `mcp__jina__read_url` on their homepage, pricing page, and about page
-2. Use `mcp__jina__capture_screenshot_url` on landing pages for visual positioning analysis
-3. Use `mcp__jina__search_web` for "[company] funding", "[company] revenue", "[company] customers"
-4. Catalog: positioning, pricing model, target segment, key differentiators
+1. Use WebFetch on their homepage, pricing page, and about page
+2. Use WebSearch for "[company] funding", "[company] revenue", "[company] customers"
+3. Catalog: positioning, pricing model, target segment, key differentiators
 
 For companies with open source products, also check GitHub for stars, contributor count, and release activity.
 

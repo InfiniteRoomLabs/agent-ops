@@ -4,7 +4,7 @@ description: >-
   community building, and multi-format content optimization. Masters aesthetic
   development and drives meaningful engagement.
 model: sonnet
-tools: [Glob, Grep, Read, LS, WebSearch, WebFetch, Agent, EnterPlanMode, ExitPlanMode, SendMessage, TaskCreate, TaskGet, TaskUpdate, TaskList, TaskOutput]
+tools: [Glob, Grep, Read, WebSearch, WebFetch, Agent, SendMessage]
 color: "#E4405F"
 tags:
   function: [revenue, creative]

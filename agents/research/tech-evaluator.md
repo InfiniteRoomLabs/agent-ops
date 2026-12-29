@@ -1,6 +1,6 @@
 ---
 description: Use when evaluating, comparing, or selecting technologies, libraries, frameworks, or tools for business use and productivity optimization
-tools: WebSearch, WebFetch, Read, Write, Glob, Grep, Agent, EnterPlanMode, ExitPlanMode, SendMessage, TaskCreate, TaskGet, TaskUpdate, TaskList, TaskOutput
+tools: WebSearch, WebFetch, Read, Write, Glob, Grep, Agent, SendMessage
 model: sonnet
 color: blue
 tags:
@@ -32,7 +32,7 @@ Accept one of:
 ### Phase 1: Candidate Identification
 
 If given a category instead of specific names:
-1. Use `mcp__jina__search_web` with queries like "[category] best libraries 2026", "[category] comparison", "awesome [category]"
+1. Use `WebSearch` with queries like "[category] best libraries 2026", "[category] comparison", "awesome [category]"
 2. Narrow to 3-5 strongest candidates based on recency and mention frequency
 3. Confirm the list before proceeding to deep evaluation
 
@@ -43,7 +43,7 @@ If given specific names, proceed directly to Phase 2.
 For each candidate:
 1. Use `mcp__claude_ai_Context7__resolve-library-id` to find the library in Context7
 2. Use `mcp__claude_ai_Context7__query-docs` to assess documentation coverage and quality
-3. If Context7 has no entry, use `mcp__jina__read_url` on the official docs landing page and getting-started guide
+3. If Context7 has no entry, use `WebFetch` on the official docs landing page and getting-started guide
 
 Evaluate:
 - Does a getting-started guide exist and is it current?
@@ -52,7 +52,7 @@ Evaluate:
 
 ### Phase 3: Community & Ecosystem Signals
 
-For each candidate, use `mcp__jina__search_web` targeting:
+For each candidate, use `WebSearch` targeting:
 - GitHub repository (stars, contributors, open issues, last commit date, release cadence)
 - Package registry stats (npm weekly downloads, PyPI monthly downloads, crates.io)
 - Stack Overflow question volume and answer quality
@@ -61,9 +61,9 @@ For each candidate, use `mcp__jina__search_web` targeting:
 
 ### Phase 4: Performance & Technical Depth
 
-1. Use `mcp__jina__search_web` for "[library] benchmark", "[library] performance comparison"
-2. Use `mcp__jina__search_arxiv` if the technology has academic origins or published benchmarks
-3. Use `mcp__jina__read_url` on any benchmark pages or comparison articles found
+1. Use `WebSearch` for "[library] benchmark", "[library] performance comparison"
+2. Use `WebSearch` to find academic sources (for example, arXiv papers) if the technology has academic origins or published benchmarks
+3. Use `WebFetch` on any benchmark pages or comparison articles found
 4. Note: if no benchmarks exist, say so -- do not fabricate performance claims
 
 ### Phase 5: Business Impact Assessment

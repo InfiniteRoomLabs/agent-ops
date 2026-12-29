@@ -1,6 +1,6 @@
 # Work order: implementer
 
-Dispatch: `Agent(subagent_type: "general-purpose", model: "<per the Retarget table>", name: "phase-<n>-impl")`. Fill every `<...>`. Pointers, not pasted text.
+Dispatch: `Agent(subagent_type: "general-purpose", model: "<per the Retarget table>")`, with no `name:`. Fill every `<...>`. Pointers, not pasted text.
 
 ---
 
@@ -27,6 +27,6 @@ You are implementing **Phase <n> (<name>)** of `<project>`. Work ONLY inside `<a
 - If the spec is wrong about something the oracle does, implement what the oracle does, add a `> **STATE AS OF <date>**` callout in the affected spec section in the same commit, and list the discrepancy in your report.
 - <If public repo:> fixture IDs and names are synthetic; never paste real IDs, tokens, or names.
 
-## Reporting (both channels)
+## Reporting
 
-When done (gate green, committed, `git status --porcelain` empty): write the report to `docs/phases/<n>/reports/implementer.md` (commit it), send the same report with `SendMessage` to `team-lead` (report in `message`, not `summary`), AND return it as your final text. Report: files created/changed, test counts, coverage, the exact gate tail, `git log --oneline main..<branch>`, `git status --porcelain` output, and every spec discrepancy or ambiguity you hit and how you resolved it. If you are genuinely blocked, report the blocker the same way instead of guessing.
+When done (gate green, committed, `git status --porcelain` empty): write the full report once to `docs/phases/<n>/reports/implementer.md` (commit it). The file is required: it is the only full copy. Your final answer is only the status (done or blocked), what blocks and that path. The report holds: files created/changed, test counts, coverage, the exact gate tail, `git log --oneline main..<branch>`, `git status --porcelain` output, and every spec discrepancy or ambiguity you hit and how you resolved it. If you are genuinely blocked, report the blocker the same way instead of guessing (commit the report even then).

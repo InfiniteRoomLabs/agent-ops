@@ -14,14 +14,38 @@ Architecture-as-code tool. Describe systems in `.c4`/`.likec4` files and LikeC4 
 ## Rules
 
 1. **Projects** - it is possible to have multiple likec4 projects in a workspace, project is determined by presence of a config file (`.likec4rc`, `likec4.config.{ts,js,json}`). LikeC4 files belong to the project of the nearest config file in the directory hierarchy.
-2. **Top-level statements** — only `import`, `specification`, `model`, `deployment`, `views`, `global` are allowed. Blocks can repeat, but at least one per file must be present.
-3. **Multi-file merge** — Top-level blocks across files are merged. For example, `model { ... }` blocks present in multiple files, parsed separately, and then merged into a single model.
-4. **Strings** — `'single'`, `"double"` — all support multi-line. Escape quotes with backslash: `\'` or `\"`. In a `title`, escape `\/` to include a literal `/` without it being read as a view-folder separator.
-5. **Markdown** — properties like `summary`/`description`/`notes` can contain Markdown. Use triple quotes `'''` or `"""`. Begin a new line after opening quotes and indent Markdown content for better formatting and syntax highlighting.
-6. **Comments** — `// single line` and `/* multi-line */` comments supported anywhere.
-7. **Identifier** — letters, digits, hyphens, underscores only. No dots (dots are FQN separators). Can't start with a digit. Examples: `customer`, `payment-service`, `frontendApp`, `queue-1`. **Critical:** `payment-api` is valid; `payment.api` is NOT an identifier (dots separate FQN hierarchy). See `references/identifier-validity.md`.
-8. **FQN** — Fully Qualified Name (FQN) is a dot-separated path to an element, MUST be unique within the project. Examples: `customer`, `saas.backend.payment-service.paymentsApi`, `infra.eu.zone1.node1`.
-9. **References** — LikeC4 has lexical scoping with hoisting, nested scope may shadow outer, like in JavaScript. That scope does **not** carry across files: even with imports/includes in the same project, cross-file references must use full FQNs. Tiny reminder: `backend.api` does not survive a file boundary; across files write the full path such as `cloud.backend.api`.
+2. **Top-level statements** -- only `import`, `specification`, `model`, `deployment`, `views`, `global` are allowed. Blocks can repeat, but at least one per file must be present.
+3. **Multi-file merge** -- Top-level blocks across files are merged. For example, `model { ... }` blocks present in multiple files, parsed separately, and then merged into a single model.
+4. **Strings** -- `'single'`, `"double"` -- all support multi-line. Escape quotes with backslash: `\'` or `\"`. In a `title`, escape `\/` to include a literal `/` without it being read as a view-folder separator.
+5. **Markdown** -- properties like `summary`/`description`/`notes` can contain Markdown. Use triple quotes `'''` or `"""`. Begin a new line after opening quotes and indent Markdown content for better formatting and syntax highlighting.
+6. **Comments** -- `// single line` and `/* multi-line */` comments supported anywhere.
+7. **Identifier** -- letters, digits, hyphens, underscores only. No dots (dots are FQN separators). Can't start with a digit. Examples: `customer`, `payment-service`, `frontendApp`, `queue-1`. **Critical:** `payment-api` is valid; `payment.api` is NOT an identifier (dots separate FQN hierarchy). See `references/identifier-validity.md`.
+8. **FQN** -- Fully Qualified Name (FQN) is a dot-separated path to an element, MUST be unique within the project. Examples: `customer`, `saas.backend.payment-service.paymentsApi`, `infra.eu.zone1.node1`.
+9. **References** -- LikeC4 has lexical scoping with hoisting, nested scope may shadow outer, like in JavaScript. That scope does **not** carry across files: even with imports/includes in the same project, cross-file references must use full FQNs. Tiny reminder: `backend.api` does not survive a file boundary; across files write the full path such as `cloud.backend.api`.
+
+After compaction, invoke this skill again: only the start of it is carried over.
+
+## Reference Index
+
+Load a reference file when the task involves the corresponding topic. Claude reads SKILL.md first; these files are loaded on demand only when needed.
+
+| File                                         | Purpose -- load when...                                                                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `references/specification.md`                | Writing/editing `specification { }` blocks, defining element/deploymentNode/relationship/tag/color kinds                        |
+| `references/model.md`                        | Writing/editing `model { }` blocks, element hierarchy, relationships, `extend` patterns, property names                         |
+| `references/deployment.md`                   | Writing/editing `deployment { }` blocks, `instanceOf`, named instances, multi-environment topology, deployment metadata filters |
+| `references/style-tokens-colors.md`          | Applying colors, shapes, icons, or relationship line styles; need exact token names                                             |
+| `references/views.md`                        | Writing views, include/exclude rules, style rules in views, groups, autoLayout, global predicates                               |
+| `references/predicates.md`                   | Complex `where` conditions, metadata filters, `with` overrides, global predicate groups, reusable predicates                    |
+| `references/include-predicates-wildcards.md` | Wildcard confusion suspected (`*` vs `_` vs `**`); need exact scoped-view semantics                                             |
+| `references/dynamic-views.md`                | Writing dynamic views: steps, return arrows, chained steps, flow-control blocks (`parallel`/`opt`/`loop`/`alt`/`try`), `variant sequence` |
+| `references/identifier-validity.md`          | Identifier vs FQN confusion; "dots in names" errors; understanding FQN construction                                             |
+| `references/relationships-bidirectional.md`  | Bidirectional relationship syntax and `<->` view predicate patterns                                                             |
+| `references/bridge-leanix-drawio.md`         | LeanIX bridge · `drawio --profile leanix` · round-trip · mapping · MCP vs bridge · sync/artifacts/managed cells                 |
+| `references/cli.md`                          | Full CLI reference: serve, build, export, codegen, mcp, format; flag disambiguation                                             |
+| `references/configuration.md`                | Project config options, multi-project setup, include/exclude paths, generators                                                  |
+| `references/examples.md`                     | Compact real-world examples: extend, groups, globals, dynamic views, deployment, rank                                           |
+| `references/troubleshooting.md`              | Errors, unexpected output, eval failures -- 6 error tables, 5-step debug workflow, 7 best practices                              |
 
 ## Response Discipline (critical for evals)
 
@@ -73,8 +97,8 @@ extend api -[sync]-> queue "publishes" { metadata { retries "3" } }
 
 Compact ambiguity rule:
 
-- **Ambiguous** — kind omitted while multiple typed relationships share the same source/target/title family and you are only explaining why the matcher is underspecified.
-- **Wrong** — kind omitted when the task asks for the **final** matcher/snippet for a specific async/sync relationship.
+- **Ambiguous** -- kind omitted while multiple typed relationships share the same source/target/title family and you are only explaining why the matcher is underspecified.
+- **Wrong** -- kind omitted when the task asks for the **final** matcher/snippet for a specific async/sync relationship.
 
 ## Workflow
 
@@ -85,7 +109,7 @@ Compact ambiguity rule:
 5. Views (diagrams) are defined in `views { ... }` block. See Views section below.
 6. After editing LikeC4 files, validate with the CLI
 
-## Generate → Self-check → Finalize
+## Generate -> Self-check -> Finalize
 
 For strict command/snippet prompts, keep a compact loop:
 
@@ -120,10 +144,10 @@ bunx likec4 validate --json --no-layout --file <edited-file> <project-dir>
 pnpm dlx likec4 validate --json --no-layout --file <edited-file> <project-dir>
 ```
 
-- `--json` — structured output (stdout), logging goes to stderr
-- `--no-layout` — skip layout drift checks (faster, only syntax+semantic)
-- `--file <path>` — use with `--json` to scope results to the edited files. Without `--json`, text output still prints all diagnostics. Repeat once per edited source file.
-- `<project-dir>` — path to the project directory
+- `--json` -- structured output (stdout), logging goes to stderr
+- `--no-layout` -- skip layout drift checks (faster, only syntax+semantic)
+- `--file <path>` -- use with `--json` to scope results to the edited files. Without `--json`, text output still prints all diagnostics. Repeat once per edited source file.
+- `<project-dir>` -- path to the project directory
 - There is **no** `likec4 check` command; use `likec4 validate`.
 
 For evals/gradings/executions, be **runner-tolerant** (`npx`/`bunx`/`pnpm dlx`), and judge correctness by subcommand + flags + project scope.
@@ -171,7 +195,7 @@ Canonical output directory flags:
 
 Do not invent flags like `--out-dir`. Depending on LikeC4 version, `--output` may appear as compatibility alias; prefer `--outdir`/`-o` for deterministic answers.
 
-Full CLI reference → `references/cli.md`
+Full CLI reference -> `references/cli.md`
 
 ## Canonical Snippets for High-Variance Families
 
@@ -258,15 +282,15 @@ Config file (`likec4.config.json`, `.likec4rc`, or `likec4.config.{ts,js}`) defi
 ```
 
 Key options: `name` (required, unique ID in the workspace), `title` (display name)
-Full reference → `references/configuration.md`
+Full reference -> `references/configuration.md`
 
 ## Specification
 
 Defines all named vocabularies: element kinds, deployment node kinds, relationship kinds, tags, and custom color tokens. Must appear before those kinds are used in `model` or `deployment` blocks.
 
-Key reminders: all definitions are global across files; duplicate kind/tag identifiers cause a validation error; specification changes trigger a full project re-parse — keep it in a dedicated `spec.c4` file.
+Key reminders: all definitions are global across files; duplicate kind/tag identifiers cause a validation error; specification changes trigger a full project re-parse -- keep it in a dedicated `spec.c4` file.
 
-Full syntax, options per kind, and worked example → `references/specification.md`
+Full syntax, options per kind, and worked example -> `references/specification.md`
 
 ## Model
 
@@ -274,13 +298,13 @@ Hierarchical structure of elements and relationships. Elements have a kind (from
 
 Key reminders: `this`/`it` aliases the current element in nested relationships; cross-file references require full FQN; parent-child direct relationships are forbidden; `extend FQN { }` merges tags, metadata, and links into an existing element without redefining it.
 
-Full syntax, extend patterns, property table, and worked example → `references/model.md`
+Full syntax, extend patterns, property table, and worked example -> `references/model.md`
 
 ## Style
 
 Style properties control visual appearance: `color`, `shape`, `border`, `opacity`, `size`, `padding`, `textSize`, `icon`, `iconColor`, `iconSize`, `iconPosition`, `multiple`. Relationship style extends this with `line`, `head`, and `tail` arrow shapes.
 
-Full color token table, all shape values, border/opacity/size tokens, icon pack prefixes (`aws:`, `azure:`, `gcp:`, `tech:`, `bootstrap:`), and correct usage patterns → `references/style-tokens-colors.md`
+Full color token table, all shape values, border/opacity/size tokens, icon pack prefixes (`aws:`, `azure:`, `gcp:`, `tech:`, `bootstrap:`), and correct usage patterns -> `references/style-tokens-colors.md`
 
 To discover available icons, use the CLI: `likec4 list-icons` (text, one per line). Filter by group with `--group <name>`. Icon groups and approximate counts: `aws` (~307), `azure` (~614), `gcp` (~216), `tech` (~2000), `bootstrap` (~2051) (see `references/cli.md` for details).
 
@@ -288,13 +312,13 @@ To discover available icons, use the CLI: `likec4 list-icons` (text, one per lin
 
 Maps logical model elements to physical infrastructure nodes using `instanceOf`. Uses `deploymentNode` kinds from specification. Inherits all logical model relationships automatically; additional deployment-level relationships can be defined inline.
 
-Named vs. anonymous instances, multi-environment fixture, deployment relationships, and deployment filter metadata rules → `references/deployment.md`
+Named vs. anonymous instances, multi-environment fixture, deployment relationships, and deployment filter metadata rules -> `references/deployment.md`
 
 ## Views
 
 Three view types: element views (`view id` or `view id of element`), dynamic views (`dynamic view id`), deployment views (`deployment view id`). View properties: `title`, `description`, `metadata`, `link`.
 
-Include/exclude predicates, view-level style rules, groups, `autoLayout`, `extends`, `navigateTo`, and global predicate groups → `references/views.md`
+Include/exclude predicates, view-level style rules, groups, `autoLayout`, `extends`, `navigateTo`, and global predicate groups -> `references/views.md`
 
 ## Quick Decision Trees
 
@@ -302,9 +326,9 @@ Include/exclude predicates, view-level style rules, groups, `autoLayout`, `exten
 
 ```text
 Need inbound relation selection?
-├─ From any source to target element → `include -> target`
-├─ From explicit wildcard source     → `include * -> target`
-└─ Include both directions around X  → `include -> X ->`
+├─ From any source to target element -> `include -> target`
+├─ From explicit wildcard source     -> `include * -> target`
+└─ Include both directions around X  -> `include -> X ->`
 ```
 
 `include -> X` and `include * -> X` are related but not interchangeable in all contexts; prefer the exact form requested by user/eval.
@@ -323,41 +347,41 @@ Hard rule: do not describe `*` as recursive; do not describe `_` as wildcard-all
 
 ```text
 What kind of diagram?
-├─ Interaction flow / sequence → Dynamic View
-├─ Infrastructure / deployment → Deployment View
-├─ From architecture model → Element View
-│   ├─ Primary element known → Scoped view: `view name of element { ... }`
-│   └─ Extend existing view → `view name extends other { ... }`
-└─ Other → `view name { ... }`
+├─ Interaction flow / sequence -> Dynamic View
+├─ Infrastructure / deployment -> Deployment View
+├─ From architecture model -> Element View
+│   ├─ Primary element known -> Scoped view: `view name of element { ... }`
+│   └─ Extend existing view -> `view name extends other { ... }`
+└─ Other -> `view name { ... }`
 ```
 
 ### "I need to style ..."
 
 ```text
 Styling?
-├─ Style element(s) in a view → view `style` rule, see `references/views.md`
+├─ Style element(s) in a view -> view `style` rule, see `references/views.md`
 ├─ Style element(s) in some views, but not all
-│   ├─ views in same file → local view rule, see `references/views.md`
-│   └─ views in different files → global view rule, see `references/views.md`
-├─ Style element globally → property inside element definition, see Model section
-├─ Style all elements of a kind → property inside kind specification, see Specification section
-├─ Style by tag → view rule, see `references/views.md`
-├─ Style relationship(s) in a view → view rule, see `references/views.md`
-├─ Style relationship globally → property inside relationship definition, see Model section
-├─ Style all relationships of a kind → property inside kind specification, see Specification section
-├─ Reuse same styles across views → see `references/views.md`
+│   ├─ views in same file -> local view rule, see `references/views.md`
+│   └─ views in different files -> global view rule, see `references/views.md`
+├─ Style element globally -> property inside element definition, see Model section
+├─ Style all elements of a kind -> property inside kind specification, see Specification section
+├─ Style by tag -> view rule, see `references/views.md`
+├─ Style relationship(s) in a view -> view rule, see `references/views.md`
+├─ Style relationship globally -> property inside relationship definition, see Model section
+├─ Style all relationships of a kind -> property inside kind specification, see Specification section
+├─ Reuse same styles across views -> see `references/views.md`
 ```
 
 ### "I need to organize across files"
 
 ```text
 Multi-file project?
-├─ Import elements → import { backend } from './shared.c4'
-├─ Cross-file lookup → short names do not inherit lexical/container scope across files; use full FQN
-├─ Extend element → extend cloud.backend { service newSvc "New" }
-├─ Extend relationship → extend cloud -> amazon { metadata { ... } }
-├─ Metadata merge → Duplicate keys become arrays
-├─ Organize views → views "Use Cases" { ... } (folder label)
+├─ Import elements -> import { backend } from './shared.c4'
+├─ Cross-file lookup -> short names do not inherit lexical/container scope across files; use full FQN
+├─ Extend element -> extend cloud.backend { service newSvc "New" }
+├─ Extend relationship -> extend cloud -> amazon { metadata { ... } }
+├─ Metadata merge -> Duplicate keys become arrays
+├─ Organize views -> views "Use Cases" { ... } (folder label)
 └─ All blocks are mergeable across files
 ```
 
@@ -365,20 +389,20 @@ Multi-file project?
 
 ```text
 Flow / sequence diagram?
-├─ Basic steps → source -> target "title"
-├─ Response / backward → source <- target "returns"
-├─ Parallel actions → one `parallel { ... }` block (also: `par { ... }`)
-├─ Optional / repeated steps → `opt { ... }` / `loop { ... }` (optional title each)
-├─ Mutually exclusive branches → `alt { when '...' { } else '...' { } }`
-├─ Success + error handling → `try { } catch { } finally { }`
-├─ Chained steps → customer -> frontend "x" -> backend "y"
-├─ Step with notes → step { notes 'Markdown content' }
-├─ Link to another view → step { navigateTo other-view }
-├─ Sequence variant → dynamic view name { variant sequence }
-└─ Full reference → references/dynamic-views.md
+├─ Basic steps -> source -> target "title"
+├─ Response / backward -> source <- target "returns"
+├─ Parallel actions -> one `parallel { ... }` block (also: `par { ... }`)
+├─ Optional / repeated steps -> `opt { ... }` / `loop { ... }` (optional title each)
+├─ Mutually exclusive branches -> `alt { when '...' { } else '...' { } }`
+├─ Success + error handling -> `try { } catch { } finally { }`
+├─ Chained steps -> customer -> frontend "x" -> backend "y"
+├─ Step with notes -> step { notes 'Markdown content' }
+├─ Link to another view -> step { navigateTo other-view }
+├─ Sequence variant -> dynamic view name { variant sequence }
+└─ Full reference -> references/dynamic-views.md
 ```
 
-Flow-control blocks (experimental) — all take an optional title and nest to any depth, except `parallel`/`par` which cannot nest. `when`/`if`/`else` are valid **only** directly inside `alt`; `loop`/`opt`/`parallel`/`try` cannot be a direct child of `alt` (nest them inside a branch). See `references/dynamic-views.md`.
+Flow-control blocks (experimental) -- all take an optional title and nest to any depth, except `parallel`/`par` which cannot nest. `when`/`if`/`else` are valid **only** directly inside `alt`; `loop`/`opt`/`parallel`/`try` cannot be a direct child of `alt` (nest them inside a branch). See `references/dynamic-views.md`.
 
 Return-arrow precision:
 
@@ -399,34 +423,12 @@ Return-arrow precision:
 
 When a model errors or an eval answer seems wrong, load `references/troubleshooting.md` which contains:
 
-- **Syntax errors** — identifier format (dots forbidden in identifiers), unknown kinds, duplicate FQNs, malformed `where` predicates
-- **Model & Hierarchy** — broken FQN references, parent-child relationship constraint, cross-file visibility
-- **View Predicates** — `*` vs `**` confusion, missing neighbor elements, `WHERE` case sensitivity
-- **Deployment** — `instanceOf` FQN resolution, undefined `deploymentNode` kinds
-- **Dynamic Views** — flow-control blocks (`parallel`/`opt`/`loop`/`alt`/`try`), `alt`-branch placement rules, no nested `parallel`, response arrow symmetry, exact `variant sequence` keyword
-- **Validation & Import** — config not found, import path resolution, upstream error cascade
-- **Performance** — spec in separate file, splitting large views
-- **5-step debugging workflow** — validation-first with `--file`, FQN integrity, predicate isolation, spec-first validation
-- **7 Skill Best Practices** — response discipline, relationship disambiguation, FQN usage, safe editing rules
-
-## Reference Index
-
-Load a reference file when the task involves the corresponding topic. Claude reads SKILL.md first; these files are loaded on demand only when needed.
-
-| File                                         | Purpose — load when...                                                                                                          |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `references/specification.md`                | Writing/editing `specification { }` blocks, defining element/deploymentNode/relationship/tag/color kinds                        |
-| `references/model.md`                        | Writing/editing `model { }` blocks, element hierarchy, relationships, `extend` patterns, property names                         |
-| `references/deployment.md`                   | Writing/editing `deployment { }` blocks, `instanceOf`, named instances, multi-environment topology, deployment metadata filters |
-| `references/style-tokens-colors.md`          | Applying colors, shapes, icons, or relationship line styles; need exact token names                                             |
-| `references/views.md`                        | Writing views, include/exclude rules, style rules in views, groups, autoLayout, global predicates                               |
-| `references/predicates.md`                   | Complex `where` conditions, metadata filters, `with` overrides, global predicate groups, reusable predicates                    |
-| `references/include-predicates-wildcards.md` | Wildcard confusion suspected (`*` vs `_` vs `**`); need exact scoped-view semantics                                             |
-| `references/dynamic-views.md`                | Writing dynamic views: steps, return arrows, chained steps, flow-control blocks (`parallel`/`opt`/`loop`/`alt`/`try`), `variant sequence` |
-| `references/identifier-validity.md`          | Identifier vs FQN confusion; "dots in names" errors; understanding FQN construction                                             |
-| `references/relationships-bidirectional.md`  | Bidirectional relationship syntax and `<->` view predicate patterns                                                             |
-| `references/bridge-leanix-drawio.md`         | LeanIX bridge · `drawio --profile leanix` · round-trip · mapping · MCP vs bridge · sync/artifacts/managed cells                 |
-| `references/cli.md`                          | Full CLI reference: serve, build, export, codegen, mcp, format; flag disambiguation                                             |
-| `references/configuration.md`                | Project config options, multi-project setup, include/exclude paths, generators                                                  |
-| `references/examples.md`                     | Compact real-world examples: extend, groups, globals, dynamic views, deployment, rank                                           |
-| `references/troubleshooting.md`              | Errors, unexpected output, eval failures — 6 error tables, 5-step debug workflow, 7 best practices                              |
+- **Syntax errors** -- identifier format (dots forbidden in identifiers), unknown kinds, duplicate FQNs, malformed `where` predicates
+- **Model & Hierarchy** -- broken FQN references, parent-child relationship constraint, cross-file visibility
+- **View Predicates** -- `*` vs `**` confusion, missing neighbor elements, `WHERE` case sensitivity
+- **Deployment** -- `instanceOf` FQN resolution, undefined `deploymentNode` kinds
+- **Dynamic Views** -- flow-control blocks (`parallel`/`opt`/`loop`/`alt`/`try`), `alt`-branch placement rules, no nested `parallel`, response arrow symmetry, exact `variant sequence` keyword
+- **Validation & Import** -- config not found, import path resolution, upstream error cascade
+- **Performance** -- spec in separate file, splitting large views
+- **5-step debugging workflow** -- validation-first with `--file`, FQN integrity, predicate isolation, spec-first validation
+- **7 Skill Best Practices** -- response discipline, relationship disambiguation, FQN usage, safe editing rules

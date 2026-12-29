@@ -25,4 +25,4 @@ Living status doc. Read first, update at every phase boundary. Last updated: <da
 1. Read this file, then `GOAL.md`, then `CLAUDE.md`.
 2. `git status --porcelain` must be empty and `git log --oneline -5` should match the ledger above. If not, reconcile before starting.
 3. Read only the spec sections the current phase names.
-4. Start the goal.
+4. Start the goal with the run line at the top of `GOAL.md` (it carries the turn limit).

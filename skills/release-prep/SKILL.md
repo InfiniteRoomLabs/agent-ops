@@ -1,6 +1,7 @@
 ---
 name: release-prep
 description: Use when preparing a new version release of a library or project
+disable-model-invocation: true
 tags:
   function: [engineering]
   scenario: [release-management]

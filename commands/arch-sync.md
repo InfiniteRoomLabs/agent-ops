@@ -1,7 +1,7 @@
 ---
 name: arch-sync
 description: Use at the end of a phase (before the QA lane) or after any structural refactor to reconcile the LikeC4 architecture model in docs/architecture/ with the code, regenerate the committed diagrams, and stage the result. Reports code-vs-model gaps as a heuristic; never edits the model without confirmation.
-allowed-tools: Read, Glob, Grep, Bash, Edit, Write
+allowed-tools: Read, Glob, Grep, Bash(git diff --name-only main...HEAD), Bash(mise run arch:fmt), Bash(mise run arch:validate), Bash(mise run arch:gen), Bash(git add docs/architecture), Edit, Write
 tags:
   function: [engineering]
   scenario: [architecture, review-gate, phase-close]

@@ -5,7 +5,7 @@ description: >-
   full-funnel social ad programs from prospecting through retargeting with
   platform-specific creative and audience strategies.
 model: sonnet
-tools: [Glob, Grep, Read, LS, WebSearch, WebFetch, Agent, EnterPlanMode, ExitPlanMode, SendMessage, TaskCreate, TaskGet, TaskUpdate, TaskList, TaskOutput]
+tools: [Glob, Grep, Read, WebSearch, WebFetch, Agent, SendMessage]
 color: orange
 tags:
   function: [revenue]

@@ -24,7 +24,7 @@ If no arguments provided, ask: "What technology or market would you like a trend
 
 ### Step 1: Parallel Search
 
-Use `mcp__jina__parallel_search_web` with time-sensitive queries:
+Use WebSearch with time-sensitive queries, several in one message:
 
 - "$ARGUMENTS adoption 2026"
 - "$ARGUMENTS vs alternatives 2026"
@@ -34,17 +34,13 @@ Use `mcp__jina__parallel_search_web` with time-sensitive queries:
 
 ### Step 2: Extract Key Sources
 
-Use `mcp__jina__read_url` on the top 3-5 most relevant results from Step 1. Prioritize:
+Use WebFetch on the top 3-5 most relevant results from Step 1. Prioritize:
 - Industry reports and analyst commentary
 - Developer surveys and usage statistics
 - Community discussions with recent activity
 - Blog posts from notable practitioners (not vendor marketing)
 
-### Step 3: Relevance Ranking
-
-Use `mcp__jina__sort_by_relevance` to rank extracted content against the query "$ARGUMENTS momentum and adoption trends".
-
-### Step 4: Synthesize
+### Step 3: Synthesize
 
 Write a concise trend report (200-400 words max) with this structure:
 

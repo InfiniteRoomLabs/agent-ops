@@ -1,6 +1,7 @@
 ---
 name: secrets-sync
 description: "Sync secrets from Bitwarden to Ansible Vault and Kubernetes"
+disable-model-invocation: true
 tags:
   function: [engineering, operations]
   scenario: [secrets-management, infrastructure-automation, security-compliance]
@@ -13,18 +14,15 @@ Load the Entropy agent and execute a secrets lifecycle operation: sync, rotation
 
 ## Triggers
 
-Invoke this skill when the user says any of:
-- "sync secrets"
-- "rotate secrets"
-- "check secret health"
-- "provision secrets for"
-- "are my secrets up to date"
-- "check rotation compliance"
-- "verify k8s secrets"
+This skill runs only when the user types `/secrets-sync` (see Usage for the forms). Claude cannot start it on its own, because it writes to Ansible Vault and Kubernetes.
 
 ## Agent
 
-This skill delegates to the **Entropy** agent (`agents/engineering/entropy.md`). Load it at skill start.
+This skill delegates to the **Entropy** agent (`agency:engineering:entropy`). Load it at skill start.
+
+## Requirement: `bw-sync.sh`
+
+The plugin does not ship `bw-sync.sh`. It comes from your own infrastructure repository. Before anything else, find it there; if it is missing, say so and stop.
 
 ## Usage
 

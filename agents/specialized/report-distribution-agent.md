@@ -3,7 +3,7 @@ description: >-
   AI agent that automates distribution of consolidated sales reports to
   representatives based on territorial parameters
 model: sonnet
-tools: [Glob, Grep, Read, LS, Write, Edit, Bash, Agent, EnterPlanMode, ExitPlanMode, SendMessage, TaskCreate, TaskGet, TaskUpdate, TaskList, TaskOutput]
+tools: [Glob, Grep, Read, Write, Edit, Bash, Agent, SendMessage]
 color: "#d69e2e"
 tags:
   function: [revenue]

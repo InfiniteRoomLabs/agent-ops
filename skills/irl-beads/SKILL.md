@@ -1,7 +1,7 @@
 ---
 name: irl-beads
 description: Use when a repository tracks work in beads (bd) on the IRL homelab Dolt service, or should - setting a project up, bd reporting access denied or cannot connect, backfilling issues from a repo's history, or moving a local beads database to the homelab. Scripts do the work; this skill says which one to run.
-allowed-tools: Bash, Read, Glob, Grep, Agent
+allowed-tools: Bash(uv run "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py" status *), Bash(uv run "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py" verify *), Bash(uv run "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py" init --dry-run *), Bash(uv run "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads_history.py" import --dry-run *), Bash(bd ready), Bash(bd ready --json), Bash(bd show *), Bash(bd search *), Bash(bd list *), Bash(bd prime --export), Read, Glob, Grep, Agent
 tags:
   function: [engineering, operations]
   scenario: [project-setup, issue-tracking, history-backfill]
@@ -12,15 +12,15 @@ tags:
 
 Issues live in a Dolt sql-server on the homelab, one database per project, reachable on the tailnet only. Repositories are public; the issue database is not. Every tool below is a script, so run it and read its report. Do not rebuild a step by hand in shell.
 
-`S="${CLAUDE_PLUGIN_ROOT}/scripts"` in the commands below.
+Run each command as written here, quotes included.
 
 | Need | Run | Reads |
 |---|---|---|
-| Where does this project stand | `uv run $S/irl_beads.py status` | 4 lines |
-| Set up, or repair, a project | `/initialize-project-in-irl-beads` (owner types it) or `uv run $S/irl_beads.py init [--dry-run]` | the report; act only on `NEXT:` lines |
-| Password missing or rotated | `uv run $S/irl_beads.py login` | never prints the value |
-| Is the setup still private | `uv run $S/irl_beads.py verify` | `private: ok` or a problem list |
-| Backfill issues from history | [references/backfill.md](references/backfill.md) | only when asked |
+| Where does this project stand | `uv run "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py" status` | 4 lines |
+| Set up, or repair, a project | `/initialize-project-in-irl-beads` (owner types it) or `uv run "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py" init` (preview: `uv run "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py" init --dry-run`) | the report; act only on `NEXT:` lines |
+| Password missing or rotated | `uv run "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py" login` | never prints the value |
+| Is the setup still private | `uv run "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py" verify` | `private: ok` or a problem list |
+| Backfill issues from history | [references/backfill.md](references/backfill.md); the script is `uv run "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads_history.py" digest`, then `uv run "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads_history.py" import --dry-run` | only when asked |
 | Move a local beads database here | [references/migrate.md](references/migrate.md) | only when asked |
 
 ## Working with issues

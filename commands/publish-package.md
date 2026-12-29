@@ -1,7 +1,8 @@
 ---
 name: publish-package
 description: Use when publishing a package to a registry (npm, packagist, PyPI, crates.io)
-allowed-tools: Bash(npm:*), Bash(cargo:*), Bash(pip:*), Bash(composer:*), Bash(gh:*), Bash(git:*), Read, Glob
+disable-model-invocation: true
+allowed-tools: Bash(git status *), Bash(git branch --show-current), Bash(git describe *), Bash(git tag -l *), Bash(npm view *), Bash(cargo search *), Bash(gh release view *), Read, Glob
 tags:
   function: [engineering]
   scenario: [release-management]

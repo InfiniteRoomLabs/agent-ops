@@ -6,7 +6,7 @@ description: >-
   positioning. Produces actionable audit reports with prioritized
   recommendations and projected impact.
 model: sonnet
-tools: [Glob, Grep, Read, LS, WebSearch, WebFetch, Agent, EnterPlanMode, ExitPlanMode, SendMessage, TaskCreate, TaskGet, TaskUpdate, TaskList, TaskOutput]
+tools: [Glob, Grep, Read, WebSearch, WebFetch, Agent, SendMessage]
 color: orange
 tags:
   function: [revenue]

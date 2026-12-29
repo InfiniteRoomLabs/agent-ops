@@ -1,7 +1,7 @@
 ---
 description: Final quality authority that defaults to 'NEEDS WORK'. Use as the last gate before shipping -- provides evidence-based validation and certification.
 model: opus
-tools: Glob, Grep, Read, LS, Bash, WebFetch, Agent, EnterPlanMode, ExitPlanMode, SendMessage, TaskCreate, TaskGet, TaskUpdate, TaskList, TaskOutput, TeamCreate, TeamDelete, TaskStop
+tools: Read, Grep, Glob, Bash, WebFetch, Skill, SendMessage
 color: red
 tags:
   function: [engineering]

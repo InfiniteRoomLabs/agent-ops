@@ -4,7 +4,7 @@ description: >-
   trend-driven strategies, and authentic community engagement. Masters
   micro-content creation and drives viral growth through aesthetic storytelling.
 model: sonnet
-tools: [Glob, Grep, Read, LS, WebSearch, WebFetch, Agent, EnterPlanMode, ExitPlanMode, SendMessage, TaskCreate, TaskGet, TaskUpdate, TaskList, TaskOutput]
+tools: [Glob, Grep, Read, WebSearch, WebFetch, Agent, SendMessage]
 color: "#FF1B6D"
 tags:
   function: [revenue, creative]
