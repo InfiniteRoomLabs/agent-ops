@@ -24,7 +24,7 @@ A router, not a scaffolder. The canonical layout lives in `InfiniteRoomLabs/temp
 Apply the delta by copying from a fresh clone of `template-repo`; do not hand-author these:
 
 - `.claude/settings.json` (marketplaces + default plugins + `enabledMcpjsonServers`) and `.claude/.gitignore`; then the `.gitignore` allowlist lines (`.claude/*`, `!.claude/.gitignore`, `!.claude/settings.json`) and secret/tool wiring ignores (`fnox.toml`, `mise.local.toml`, `.env*`, `.envrc`, `.worktrees/`).
-- `.claudeignore` (must not blanket-ignore `.claude/`).
+- Install the plugins those settings enable, once per clone: `claude plugin install agency@infinite-room-labs --scope project`, and the same for each other `enabledPlugins` entry (or `--scope user` once for every project). Settings alone enable a plugin; they do not install it.
 - `mise.toml` (merge into an existing one: keep the repo's tools, add `[tasks.check]` and the `arch:*` tasks) and `scripts/check.sh`, `scripts/arch-gen.sh`, `scripts/redaction-check.sh`.
 - `docs/architecture/` (config + `spec.c4`/`model.c4`/`views.c4`) and `.mcp.json`.
 - `CHANGELOG.md` (Keep a Changelog, `[Unreleased]` on top) and `LICENSE` if missing.
