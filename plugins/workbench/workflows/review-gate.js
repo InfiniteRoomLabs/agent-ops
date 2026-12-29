@@ -79,7 +79,7 @@ const lanes = LANES.map(({ lane, passes, advice }, i) => {
   if (!result) return { lane, verdict: 'NO REPORT', passed: false, blocking: [], report: reportPath(lane) }
   const named = String(result.report).replaceAll('\\', '/')
   const inPlace = named === reportPath(lane) || named.endsWith(`/${reportPath(lane)}`)
-  const passed = inPlace &&passes.includes(result.verdict) && (advice || result.blocking.length === 0)
+  const passed = inPlace && passes.includes(result.verdict) && (advice || result.blocking.length === 0)
   return { lane, verdict: result.verdict, passed, blocking: result.blocking, report: result.report }
 })
 const notPassed = lanes.filter(entry => !entry.passed).map(entry => entry.lane)
