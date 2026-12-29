@@ -26,6 +26,8 @@ def test_marketplace_lists_the_five_plugins() -> None:
     sources = {entry["name"]: entry["source"] for entry in MARKETPLACE["plugins"]}
     assert sources == {name: f"./plugins/{name}" for name in PLUGIN_NAMES}
     assert {p.name for p in (ROOT / "plugins").iterdir() if p.is_dir()} == set(PLUGIN_NAMES)
+    # `renames` maps one old name to one new one, so it cannot describe the split.
+    assert "renames" not in MARKETPLACE
 
 
 def test_only_the_manifests_carry_a_version() -> None:
