@@ -506,9 +506,10 @@ def _judge_repo(
     # anywhere in the command after "git tag".
     tag_version = None
     if is_tag_cmd:
-        # Find tag_prefix followed by a semver-like string
+        # Find tag_prefix followed by a semver-like string. Only the characters
+        # semver allows: a closing quote or a `;` is not part of the version.
         tag_match = re.search(
-            re.escape(config.tag_prefix) + r"(\d+\.\d+\.\d+\S*)",
+            re.escape(config.tag_prefix) + r"(\d+\.\d+\.\d+[0-9A-Za-z.+-]*)",
             cmd,
         )
         if tag_match:

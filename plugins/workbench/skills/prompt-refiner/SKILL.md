@@ -2,7 +2,7 @@
 name: prompt-refiner
 description: >
   Use when the user asks to refine, improve, restructure, or clarify a prompt
-  for Claude Code. Also activates on /refine. Guides through a conversational
+  for Claude Code. Guides through a conversational
   loop: understands intent, researches the codebase, asks grounded clarifying
   questions, then transforms ramblings into clean structured prompts with
   execute/edit/copy options.
@@ -14,7 +14,7 @@ tags:
 
 # Prompt Refiner
 
-Transform vague or rambling prompts into clean, structured Claude Code instructions through a conversational loop with deep research. Invoked via `/refine <prompt>` or `/refine` (then ask what to refine).
+Transform vague or rambling prompts into clean, structured Claude Code instructions through a conversational loop with deep research. Typed as `/prompt-refiner <prompt>`, or without a prompt (then ask what to refine).
 
 ## Escape Hatches
 

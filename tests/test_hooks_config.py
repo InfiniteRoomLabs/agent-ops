@@ -101,8 +101,20 @@ def test_each_hook_is_in_its_own_plugin() -> None:
     } == {
         "core": {"orchestration-cost-policy.md"},
         "repo-guards": {*GIT_GUARDS, "format_files.py", "teammate-gate.py"},
-        "irl": {"irl_beads.py"},
+        "irl": {"irl_beads.py", "dispatch_log.py"},
     }
+
+
+def test_the_dispatch_log_records_every_agent_call_and_never_blocks() -> None:
+    """It counts all dispatches, so it has no `if`. Async, so it cannot hold up
+    or refuse the call."""
+    [(event, matcher, handler)] = [
+        h for h in _handlers() if _script(h[2]) == "dispatch_log.py"
+    ]
+    assert (event, matcher) == ("PreToolUse", "Agent")
+    assert handler["args"][2:] == ["log"]
+    assert handler["async"] is True
+    assert "if" not in handler and "onFailure" not in handler
 
 
 # -- filters: which calls start a hook --------------------------------------------
@@ -142,7 +154,8 @@ def test_no_tool_hook_starts_unfiltered() -> None:
     """An `if` filter is what keeps an unrelated call from starting a process.
     Its tool must be one the group's matcher lets through."""
     for event, matcher, handler in _handlers():
-        if event in ("PreToolUse", "PostToolUse"):
+        # The dispatch log wants every call of its tool; its own test covers it.
+        if event in ("PreToolUse", "PostToolUse") and _script(handler) != "dispatch_log.py":
             rule = re.fullmatch(r"(\w+)\(.+\)", handler.get("if", ""))
             assert rule, handler
             assert matcher is not None and rule[1] in matcher.split("|"), handler

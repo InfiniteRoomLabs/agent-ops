@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -64,6 +65,10 @@ def test_agent_frontmatter(path: Path) -> None:
 
     unknown = [t for t in _tool_names(meta["tools"]) if t not in ALLOWED_TOOLS]
     assert not unknown, f"{path.name}: tools outside the allowed set: {unknown}"
+
+    # An MCP tool the list leaves out cannot be called, whatever the text says.
+    absent = set(re.findall(r"\bmcp__[\w-]+", "\n".join(body))) - set(_tool_names(meta["tools"]))
+    assert not absent, f"{path.name}: names MCP tools it does not have: {sorted(absent)}"
 
     assert meta["model"] in VALID_MODELS, f"{path.name}: bad model {meta['model']!r}"
 

@@ -670,3 +670,24 @@ def test_a_pre_release_tag_must_match_the_manifest(
 ) -> None:
     (git_repo / "package.json").write_text(json.dumps({"version": manifest}))
     assert fire("git tag -a v2.0.0-rc.1 -m 'v2.0.0-rc.1'")[0] == code
+
+
+@pytest.mark.parametrize(
+    "command,code",
+    [
+        ('git tag "v2.0.0"', 0),
+        ("git tag 'v2.0.0'", 0),
+        ('git tag -a "v2.0.0" -m "Release v2.0.0"', 0),
+        ("git tag v2.0.0; git status", 0),
+        ('git tag "v2.0.1"', 2),
+        ('git tag "v2.0.0-rc.1"', 2),
+        ('git tag "v2.0.0+build.5"', 2),
+    ],
+)
+def test_the_tag_ends_where_its_quotes_do(
+    git_repo: Path, fire, command: str, code: int
+) -> None:
+    (git_repo / "package.json").write_text(json.dumps({"version": "2.0.0"}))
+    result, _, err = fire(command)
+    assert result == code
+    assert '"' not in err and "'" not in err

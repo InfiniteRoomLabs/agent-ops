@@ -77,11 +77,13 @@ Keep this order: the old hooks run until step 4, so no repository is without gua
 2. Install the plugins you want: `claude plugin install core@infinite-room-labs`, and the same for `workbench` or `irl`.
 3. In each repository that relied on the guards, add `"repo-guards@infinite-room-labs": true` under `enabledPlugins` in `.claude/settings.json`, and install it there: `claude plugin install repo-guards@infinite-room-labs --scope project`. Remove the `agency@infinite-room-labs` line only where you do not use the agents.
 4. Bring `agency` to 2.0. Until you do, 1.x stays installed and every guard runs twice.
-   - If you use the agents, run `claude plugin update agency@infinite-room-labs --scope user`. In each clone where you installed it for the project, run it with `--scope project`.
-   - If you do not, run `claude plugin uninstall agency@infinite-room-labs`. That removes it for your user only; in each clone where you installed it for the project, add `--scope project`.
+   - If you use the agents, run `claude plugin update agency@infinite-room-labs --scope user`.
+   - If you do not, run `claude plugin uninstall agency@infinite-room-labs`. That removes it for your user only.
+   - Either way, repeat it in each clone where you installed `agency` another way: with `--scope project` if it was for the project, with `--scope local` if it was for yourself in that repository only. `claude plugin list` shows the scope.
 5. Start a new session. A running one keeps the old hooks.
-6. If you use the output style, change `"outputStyle": "agency:ADHD Accessibility"` to `"core:ADHD Accessibility"`. The old name falls back to the default style with no warning.
+6. If you use the output style, change `"outputStyle": "agency:ADHD Accessibility"` to `"core:ADHD Accessibility"`. The old name falls back to the default style with no warning. Look in `~/.claude/settings.json`, and in `.claude/settings.local.json` and `.claude/settings.json` of each repository where you chose the style: `/output-style` saves it per repository, in the local file.
 7. Replace the old prefix where you wrote it yourself: `CLAUDE.md` files, scripts, and permission rules.
+8. If you use worktrees: a new one now starts from the remote default branch, not from your local `HEAD`. See [Worktrees](#worktrees) for the setting that brings the old behaviour back.
 
 A part keeps its name and changes its prefix. `/new-goal-loop` still works; the full name is now `workbench:new-goal-loop`.
 
@@ -103,7 +105,7 @@ A part keeps its name and changes its prefix. `/new-goal-loop` still works; the 
 | Session hook | Puts a short version of that policy into each new session |
 | Output style `core:ADHD Accessibility` | Small steps, fewer decisions, visible progress. See the [guide](docs/guides/accessibility-adhd.md) |
 
-Choose the style with `/output-style core:ADHD Accessibility`, or set it in `~/.claude/settings.json`:
+Choose the style with `/output-style core:ADHD Accessibility`. That saves it for the current repository only, in `.claude/settings.local.json`. To have it everywhere, set it in `~/.claude/settings.json`:
 
 ```json
 {
@@ -121,9 +123,9 @@ To do without the cost policy, leave `core` out. It has no other switch.
 
 | Hook | Runs on | Enforces |
 |---|---|---|
-| changelog-guard | git commit / push | Commits on a protected branch include a `CHANGELOG.md` update |
+| changelog-guard | git commit / push | Commits on a protected branch include a `CHANGELOG.md` update, or one to the file you name instead |
 | version-guard | git commit / tag | The version is the same in all manifests and newer than the last tag, on protected branches |
-| commit-guard | git add / commit | Staged files do not match ignored or secret patterns |
+| commit-guard | git add / commit | No staged file is build output, a cache, a dependency folder, a log, or named `.env` |
 | format-files | file edit | Lock files are not edited by hand; `.tf` files are formatted |
 | teammate-gate | teammate goes idle | Markdown the teammate wrote has no smart quotes or other encoding artifacts |
 
@@ -136,9 +138,30 @@ To do without the cost policy, leave `core` out. It has no other switch.
 
 Enable this plugin per repository. In a repository on `main` without a `CHANGELOG.md`, changelog-guard writes an example file and blocks the commit, which you do not want everywhere.
 
+If a repository keeps its history in another file, name that file in `.version-guard.yaml` at the root of the repository:
+
+```yaml
+changelog: LOG.md
+```
+
+changelog-guard then asks for that file instead of `CHANGELOG.md`, and never creates it for you.
+
+The guards check what Claude does. **A command you type yourself with `!` is not checked.**
+
 The git guards cover the Bash and the PowerShell tool. They start for a command that mentions `git`, and for one Claude Code cannot fully read, such as a command with `$(...)`; other calls start no process. Input a guard cannot read never blocks you.
 
-They read the text of the command, so they catch mistakes and are not a security boundary. They do not see a command that another program runs (`bash -c "..."`, `cmd /c`, `Start-Process`), `git.exe`, a quoted subcommand (`git "commit"`), or a repository named by `GIT_DIR`, and they judge `(cd <dir> && git commit)` in the session's own directory. When the directory after `cd` or `git -C` cannot be read from the command, as in `cd "$(some-command)"`, they allow the command and tell Claude that it was not checked.
+They read the text of the command, so they catch mistakes and are not a security boundary. They do not see a command that another program runs (`bash -c "..."`, `cmd /c`, `Start-Process`), `git.exe`, a quoted subcommand (`git "commit"`), or a repository named by `GIT_DIR`, and they judge `(cd <dir> && git commit)` in the session's own directory. When the directory after `cd` or `git -C` cannot be read from the command, as in `cd "$(some-command)"`, they allow the command and tell Claude that it was not checked. That also holds for a commit after such a `cd` in a loop or behind a condition, even if the `cd` never ran.
+
+commit-guard looks at file names only, so it is not a secret scanner: `.env.local` and key files pass.
+
+teammate-gate also sends a teammate back for old characters in a file it only touched. To turn it off, put this at the top of the repository's `CLAUDE.md`:
+
+```yaml
+---
+enforcement:
+  teammate_validation: false
+---
+```
 
 version-guard finds common manifests by itself. For more than one version file or another tag prefix, add a `.version-guard.yaml`; [this repository's own](.version-guard.yaml) is an example.
 
@@ -157,6 +180,10 @@ version-guard finds common manifests by itself. For more than one version file o
 | `/web-ui-automation-survey` | Map a live web app, read-only, into an automation report |
 | `/web-ui-automation-components` | Turn that report into typed Puppeteer components and page objects |
 
+| Workflow | Purpose |
+|---|---|
+| `review-gate` | Experimental: the review gate of `/new-goal-loop` as a [dynamic workflow](https://code.claude.com/docs/en/workflows.md), run as `/workbench:review-gate`. The skill says how to try it |
+
 For general engineering workflows (architecture decisions, debugging, incident response, testing strategy), use Anthropic's `engineering` plugin: `claude plugin install engineering --marketplace anthropics/knowledge-work-plugins` (Claude Code 2.1.292 or later). For code review, use the built-in `/code-review`.
 
 ## `irl`
@@ -170,6 +197,14 @@ For general engineering workflows (architecture decisions, debugging, incident r
 | Agent `engineering:beads-backfill-analyst` | Turns repository history into candidate issues; `/irl-beads` starts it |
 
 A hook guards the private issue database: `bd` commands that would push or export it into a repository are blocked, in Bash and in PowerShell. It too reads only the text of the command. The database is private, so it is stricter than the git guards: it blocks the command when it cannot run or cannot read its input, and it treats a directory it cannot read from the command as the project.
+
+**Temporary: a dispatch log.** A second hook counts how often an agent is started without a `model`. For each call of the Agent tool it appends the date, the agent type and whether `model` was set to `dispatch-log.jsonl` in the plugin's data directory on your machine, and nothing else: no prompt, description, path or session id. It runs in the background and cannot block a call. After about a week of use the counts decide whether a hook should ask for `model`; then the log is removed. Print them from a clone of this repository:
+
+```bash
+uv run plugins/irl/scripts/dispatch_log.py summary
+```
+
+On Windows the counts can be a little low: agents started at the same moment can overwrite each other's lines.
 
 ## `agency`
 
@@ -207,6 +242,8 @@ An agent's full name is `agency:<division>:<name>`:
 No plugin here adds worktree hooks; Claude Code's own git worktrees apply. Add `.claude/worktrees/` to your `.gitignore`. A new worktree starts from the remote default branch; to start it from your local `HEAD`, set `"worktree": {"baseRef": "head"}` in `.claude/settings.json`.
 
 ## Contributing and testing
+
+`workbench` and `agency` ship eval cases in their `evals/` folders, which check that a request reaches the right skill or agent, or none. From a clone, run a plugin's cases with `claude plugin eval plugins/workbench` or `claude plugin eval plugins/agency` (Claude Code 2.1.269 or later). **A run makes model calls on your account**, three runs with the plugin and three without for each case by default; `--runs 1 --ablation none` runs each once.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to change a plugin and load it from a clone, and [TESTING.md](TESTING.md) for the test suite, which also runs in CI.
 

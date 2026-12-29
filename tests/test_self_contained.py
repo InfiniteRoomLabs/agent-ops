@@ -52,7 +52,8 @@ SCRIPTS = [
 def outside_paths(source: Path, text: str) -> list[str]:
     """The paths in `text`, found in the plugin file `source`, that leave the
     plugin or only exist elsewhere in this repository: in another plugin, or in
-    the parts that are not shipped at all."""
+    the parts that are not shipped at all. `docs/phases/` is where the goal loop
+    keeps files in the user's repository, so it is never one of them."""
     plugin = plugin_of(source)
     assert plugin is not None
     others = [root for root in PLUGINS.values() if root != plugin]
@@ -72,6 +73,8 @@ def outside_paths(source: Path, text: str) -> list[str]:
             )
         if "/" not in path:
             return path in NOT_SHIPPED
+        if path.startswith("docs/phases/"):
+            return False
         return not (plugin / path).exists() and (
             path.startswith("plugins/")
             or path in NOT_SHIPPED
@@ -137,6 +140,16 @@ def test_a_path_outside_the_plugin_is_caught(path: str) -> None:
 )
 def test_other_paths_are_left_alone(path: str) -> None:
     assert outside_paths(SKILL, f"Run `{path}`, or see [it]({path}).") == []
+
+
+def test_phase_folders_are_the_users_even_when_this_repository_has_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The goal loop may be set up here too; its skill still means the target's."""
+    committed = {"docs/phases/_templates/qa.md", "docs/guide.md"}
+    monkeypatch.setattr(sys.modules[__name__], "NOT_SHIPPED", committed)
+    text = "docs/phases/_templates/qa.md and docs/guide.md"
+    assert outside_paths(SKILL, text) == ["docs/guide.md"]
 
 
 @pytest.mark.parametrize("name,script", SCRIPTS)

@@ -41,9 +41,8 @@ If given specific names, proceed directly to Phase 2.
 ### Phase 2: Documentation & API Quality
 
 For each candidate:
-1. Use `mcp__claude_ai_Context7__resolve-library-id` to find the library in Context7
-2. Use `mcp__claude_ai_Context7__query-docs` to assess documentation coverage and quality
-3. If Context7 has no entry, use `WebFetch` on the official docs landing page and getting-started guide
+1. Use `WebSearch` to find the official documentation
+2. Use `WebFetch` on its landing page, getting-started guide and API reference to assess coverage and quality
 
 Evaluate:
 - Does a getting-started guide exist and is it current?
@@ -77,7 +76,7 @@ For each candidate, evaluate:
 
 ### Phase 6: Ranking & Synthesis
 
-Use `mcp__jina__sort_by_relevance` to rank gathered evidence against evaluation criteria.
+Rank the gathered evidence against the evaluation criteria.
 
 ## Output Structure
 
