@@ -14,7 +14,7 @@
         },
         "basedpyright": {
           "analysis": {
-            "extraPaths": ["scripts"],
+            "extraPaths": ["plugins/repo-guards/scripts", "plugins/irl/scripts", "tools"],
             "typeCheckingMode": "standard",
             "diagnosticMode": "workspace"
           }

@@ -1,27 +1,5 @@
 {
   "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "uv",
-            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py", "session-start"],
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "matcher": "startup|clear|compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "cat \"${CLAUDE_PLUGIN_ROOT}/hooks/orchestration-cost-policy.md\"",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
     "PreToolUse": [
       {
         "matcher": "Bash|PowerShell",
@@ -67,22 +45,6 @@
             "command": "uv",
             "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/commit_guard.py", "pre"],
             "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*bd *)",
-            "command": "uv",
-            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py", "guard"],
-            "timeout": 15,
-            "onFailure": "block"
-          },
-          {
-            "type": "command",
-            "if": "PowerShell(*bd *)",
-            "command": "uv",
-            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py", "guard"],
-            "timeout": 15,
-            "onFailure": "block"
           }
         ]
       },

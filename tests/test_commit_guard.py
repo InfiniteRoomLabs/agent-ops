@@ -11,7 +11,7 @@ from typing import Callable
 
 import pytest
 
-_SCRIPTS = str(Path(__file__).resolve().parent.parent / "scripts")
+_SCRIPTS = str(Path(__file__).resolve().parent.parent / "plugins" / "repo-guards" / "scripts")
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 

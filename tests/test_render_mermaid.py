@@ -11,7 +11,9 @@ from pathlib import Path
 import pytest
 import typer
 
-SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "render-mermaid" / "render_mermaid.py"
+from plugin_layout import PLUGINS
+
+SCRIPT = PLUGINS["workbench"] / "skills" / "render-mermaid" / "render_mermaid.py"
 _spec = importlib.util.spec_from_file_location("render_mermaid", SCRIPT)
 assert _spec and _spec.loader
 rm = importlib.util.module_from_spec(_spec)

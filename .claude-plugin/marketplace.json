@@ -1,18 +1,39 @@
 {
   "name": "infinite-room-labs",
+  "description": "Infinite Room Labs plugins for Claude Code: a small core, repository guards, development workflows, homelab tooling and specialist agents. Install only the ones you want.",
   "owner": {
     "name": "Infinite Room Labs"
   },
   "plugins": [
     {
+      "name": "core",
+      "source": "./plugins/core",
+      "description": "Small enough to leave on everywhere: a cost policy for choosing how and on which model to run work, and an ADHD-friendly output style",
+      "keywords": ["orchestration", "model-selection", "output-style", "accessibility"]
+    },
+    {
+      "name": "repo-guards",
+      "source": "./plugins/repo-guards",
+      "description": "Hooks that keep a repository releasable (changelog, versions, staged files, lock files) and the skills to release it. Enable it per repository",
+      "keywords": ["hooks", "changelog", "versioning", "release"]
+    },
+    {
+      "name": "workbench",
+      "source": "./plugins/workbench",
+      "description": "Development workflows to pick from: goal loop, dependency audit, architecture models, prompt refining, diagrams, TSDoc and web UI automation",
+      "keywords": ["workflows", "architecture", "automation"]
+    },
+    {
       "name": "agency",
-      "source": "./",
-      "description": "Infinite Room Labs AI agency for Claude Code: 156 specialized agents, guardrail hooks, and reusable engineering workflows",
-      "version": "1.4.1",
-      "keywords": [
-        "agency",
-        "agents"
-      ]
+      "source": "./plugins/agency",
+      "description": "Specialist agents in 14 divisions, from engineering and design to marketing and game development, plus market scan and trend watch",
+      "keywords": ["agents", "subagents"]
+    },
+    {
+      "name": "irl",
+      "source": "./plugins/irl",
+      "description": "Tooling for the Infinite Room Labs homelab: beads issue tracking, secrets sync, repository onboarding and terminal capture. Of little use elsewhere",
+      "keywords": ["homelab", "beads", "secrets"]
     }
   ]
 }
