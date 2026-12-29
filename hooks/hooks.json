@@ -70,42 +70,6 @@
         ]
       }
     ],
-    "WorktreeCreate": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "uv",
-            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/worktree_lifecycle.py", "create"],
-            "timeout": 15
-          }
-        ]
-      }
-    ],
-    "WorktreeRemove": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "uv",
-            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/worktree_lifecycle.py", "remove"],
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "SubagentStop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "uv",
-            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/worktree_lifecycle.py", "subagent-stop"],
-            "timeout": 15
-          }
-        ]
-      }
-    ],
     "PreToolUse": [
       {
         "matcher": "Bash|PowerShell",
