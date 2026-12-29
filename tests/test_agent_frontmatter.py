@@ -10,9 +10,6 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[1]
 AGENTS_DIR = REPO_ROOT / "agents"
 
-# core/orchestrator.md is being removed in a later task; skip it here.
-SKIPPED = {"core/orchestrator.md"}
-
 ALLOWED_TOOLS = {
     "Read",
     "Write",
@@ -33,13 +30,7 @@ MEMORY_PREFIX = "- **Memory**:"
 
 
 def _agent_files() -> list[Path]:
-    files = []
-    for path in sorted(AGENTS_DIR.rglob("*.md")):
-        rel = path.relative_to(AGENTS_DIR).as_posix()
-        if rel in SKIPPED:
-            continue
-        files.append(path)
-    return files
+    return sorted(AGENTS_DIR.rglob("*.md"))
 
 
 def _split(path: Path) -> tuple[dict, list[str]]:
