@@ -389,10 +389,11 @@ def get_latest_tag(prefix: str = "v", cwd: str | Path | None = None) -> str | No
     """Return the latest tag string matching {prefix}*, or None.
 
     Sorted by version (git's -v:refname). Returns the full tag string
-    including the prefix (e.g., "v1.3.0").
+    including the prefix (e.g., "v1.3.0"). The setting makes git sort
+    2.0.0-rc.1 before 2.0.0; without it the candidate counts as the later one.
     """
     result = subprocess.run(
-        ["git", "tag", "-l", f"{prefix}*", "--sort=-v:refname"],
+        ["git", "-c", "versionsort.suffix=-", "tag", "-l", f"{prefix}*", "--sort=-v:refname"],
         capture_output=True, text=True, cwd=cwd,
     )
     for line in result.stdout.strip().splitlines():

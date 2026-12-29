@@ -239,13 +239,8 @@ def compute_next_version(
         bump = _parse_bump_from_message(msg)
         if BUMP_LEVELS[bump] > BUMP_LEVELS[highest]:
             highest = bump
-    if highest == "major":
-        return base.bump_major()
-    elif highest == "minor":
-        return base.bump_minor()
-    elif highest == "patch":
-        return base.bump_patch()
-    return base
+    # next_version, not bump_*: after 2.0.0-rc.1 a feature still leads to 2.0.0.
+    return base if highest == "none" else base.next_version(highest)
 
 
 # -- Evaluation result --
@@ -353,7 +348,12 @@ def evaluate(
                     message=f"[version-guard] WARN: Could not parse manifest version '{manifest_version_str}' as semver.",
                 )
 
-            if manifest_ver < computed:
+            # 2.0.0-rc.1 sorts below 2.0.0 but is a release on the way to it, so
+            # it is high enough, unless that candidate is already tagged.
+            if (
+                manifest_ver.finalize_version() < computed
+                or manifest_ver <= latest_tag < computed
+            ):
                 return EvalResult(
                     allowed=False,
                     message=(
