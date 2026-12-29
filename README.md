@@ -136,7 +136,9 @@ To do without the cost policy, leave `core` out. It has no other switch.
 
 Enable this plugin per repository. In a repository on `main` without a `CHANGELOG.md`, changelog-guard writes an example file and blocks the commit, which you do not want everywhere.
 
-The guards cover the Bash and the PowerShell tool, and a call that does not concern them starts no process. They see what Claude Code recognizes as a `git` command: `/usr/bin/git`, `sudo git`, and a command inside `bash -c "..."` pass unchecked. Input a guard cannot read never blocks you.
+The git guards cover the Bash and the PowerShell tool. They start for a command that mentions `git`, and for one Claude Code cannot fully read, such as a command with `$(...)`; other calls start no process. Input a guard cannot read never blocks you.
+
+They read the text of the command, so they catch mistakes and are not a security boundary. They do not see a command that another program runs (`bash -c "..."`, `cmd /c`, `Start-Process`), `git.exe`, or a quoted subcommand (`git "commit"`), and they judge `(cd <dir> && git commit)` in the session's own directory. When the directory after `git -C` cannot be read from the command, they allow the command and tell Claude that it was not checked.
 
 version-guard finds common manifests by itself. For more than one version file or another tag prefix, add a `.version-guard.yaml`; [this repository's own](.version-guard.yaml) is an example.
 
@@ -167,7 +169,7 @@ For general engineering workflows (architecture decisions, debugging, incident r
 | `/tmux-session-capture` | Recover terminal context from tmux pane history |
 | Agent `engineering:beads-backfill-analyst` | Turns repository history into candidate issues; `/irl-beads` starts it |
 
-A hook guards the private issue database: `bd` commands that would push or export it into a repository are blocked. Unlike the guards above, this one also blocks the command when it cannot run, because the database is private.
+A hook guards the private issue database: `bd` commands that would push or export it into a repository are blocked, in Bash and in PowerShell. It too reads only the text of the command. Unlike the git guards, it blocks the command when it cannot run or cannot read its input, because the database is private.
 
 ## `agency`
 

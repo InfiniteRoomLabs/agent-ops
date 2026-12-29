@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from _shared.git_ops import (  # noqa: E402
     PROTECTED_BRANCHES_DEFAULT,
     STAGING_SEPARATION_MESSAGE,
+    UNREADABLE_REPO_MESSAGE,
     get_current_branch,
     get_repo_root,
     get_staged_files,
@@ -33,7 +34,7 @@ from _shared.git_ops import (  # noqa: E402
     runs_git_command,
     stages_at_commit_time,
 )
-from _shared.hook_io import read_shell_call  # noqa: E402
+from _shared.hook_io import print_context, read_shell_call  # noqa: E402
 
 PROTECTED_BRANCHES = re.compile(PROTECTED_BRANCHES_DEFAULT)
 
@@ -267,14 +268,18 @@ def push_check(command: str) -> int:
 
 def hook() -> int:
     """Claude Code PreToolUse hook entry point. Reads JSON from stdin."""
-    command, cwd = read_shell_call()
+    command, cwd, powershell = read_shell_call()
+    unread: list[str] = []
 
     # Every repo the git command may run in is judged; the stricter result
     # wins (an optional `cd X; git ...` hop may leave git in the session repo).
     #
     # Push guard: require a tracked CHANGELOG before pushing to a protected branch.
-    if runs_git_command(command, "push"):
-        for root in resolve_repo_roots(command, cwd, "push"):
+    if runs_git_command(command, "push", powershell):
+        for root in resolve_repo_roots(command, cwd, "push", powershell):
+            if root is None:
+                unread.append("push")
+                continue
             branch = get_current_branch(root)
             allowed, message = evaluate_push(command, branch, root)
             if not allowed:
@@ -282,25 +287,30 @@ def hook() -> int:
                 return 2
 
     # Not an `elif`: `git commit ... && git push` has a commit to judge too.
-    if not runs_git_command(command, "commit"):
-        return 0
+    if runs_git_command(command, "commit", powershell):
+        for root in resolve_repo_roots(command, cwd, "commit", powershell):
+            if root is None:
+                unread.append("commit")
+                continue
+            branch = get_current_branch(root)
+            if not PROTECTED_BRANCHES.match(branch):
+                continue  # no CHANGELOG requirement -> no staging rules either
 
-    for root in resolve_repo_roots(command, cwd, "commit"):
-        branch = get_current_branch(root)
-        if not PROTECTED_BRANCHES.match(branch):
-            continue  # no CHANGELOG requirement -> no staging rules either
+            # Reject commands where the staged index the hook inspects is not the
+            # index the commit will record. Staging must be a separate step.
+            if stages_at_commit_time(command, powershell):
+                print(STAGING_SEPARATION_MESSAGE.format(guard="changelog"), file=sys.stderr)
+                return 2
 
-        # Reject commands where the staged index the hook inspects is not the
-        # index the commit will record. Staging must be a separate step.
-        if stages_at_commit_time(command):
-            print(STAGING_SEPARATION_MESSAGE.format(guard="changelog"), file=sys.stderr)
-            return 2
+            allowed, message = evaluate(branch, root)
+            if not allowed:
+                print(message, file=sys.stderr)
+                return 2
 
-        allowed, message = evaluate(branch, root)
-        if not allowed:
-            print(message, file=sys.stderr)
-            return 2
-
+    print_context(
+        "PreToolUse",
+        [UNREADABLE_REPO_MESSAGE.format(guard="changelog", what=what) for what in unread],
+    )
     return 0
 
 

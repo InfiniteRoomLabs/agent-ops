@@ -438,6 +438,50 @@ def test_hook_judges_powershell_hop_target(git_repo: Path, tmp_path: Path) -> No
     assert allowed.returncode == 0, allowed.stderr
 
 
+@pytest.mark.parametrize(
+    "tool,command",
+    [
+        ("Bash", 'bd close a-1 --reason "see \\"PR #12\\"" && git commit -m "x"'),
+        ("PowerShell", 'Write-Host "see `"PR #12`""; git commit -m "x"'),
+    ],
+)
+def test_hook_sees_a_commit_behind_an_escaped_quote(
+    git_repo: Path, tool: str, command: str
+) -> None:
+    result = _run_hook_in(git_repo, command, tool)
+    assert result.returncode == 2, result.stderr
+
+
+@pytest.mark.parametrize(
+    "tool,command",
+    [
+        ("Bash", 'WT="{repo}"; git -C "$WT" commit -m x'),
+        ("PowerShell", "$wt = '{repo}'; git -C $wt commit -m x"),
+    ],
+)
+def test_hook_judges_the_repo_a_variable_names(
+    git_repo: Path, tmp_path: Path, tool: str, command: str
+) -> None:
+    """Session on main, commit on a feature branch, and the reverse."""
+    other = _feature_repo(tmp_path)
+    allowed = _run_hook_in(git_repo, command.format(repo=other.as_posix()), tool)
+    assert (allowed.returncode, allowed.stdout) == (0, ""), allowed.stderr
+    blocked = _run_hook_in(other, command.format(repo=git_repo.as_posix()), tool)
+    assert blocked.returncode == 2, blocked.stderr
+
+
+@pytest.mark.parametrize("what", ["commit", "push"])
+def test_hook_says_when_it_cannot_read_the_repo(git_repo: Path, what: str) -> None:
+    """The session repo is on main without a CHANGELOG. It must be neither
+    judged nor given a template: the command does not run there."""
+    result = _run_hook_in(git_repo, f'git -C "$AGENT_OPS_UNSET" {what}')
+    assert (result.returncode, result.stderr) == (0, "")
+    context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+    assert context.startswith("[changelog-guard] Not checked: the repository of this git")
+    assert what in context
+    assert not (git_repo / "CHANGELOG.md").exists()
+
+
 def test_hook_blocks_commit_with_curly_quotes_in_the_message(git_repo: Path) -> None:
     """A character the console code page cannot decode must not fail the hook,
     because a failed hook lets the commit through."""

@@ -31,6 +31,22 @@
             "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py", "guard"],
             "timeout": 15,
             "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "if": "Bash(*bd.exe *)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py", "guard"],
+            "timeout": 15,
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*bd.exe *)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py", "guard"],
+            "timeout": 15,
+            "onFailure": "block"
           }
         ]
       }
