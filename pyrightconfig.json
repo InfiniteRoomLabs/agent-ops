@@ -1,6 +1,6 @@
 {
-  "include": ["scripts", "tests"],
-  "extraPaths": ["scripts"],
+  "include": ["plugins", "tools", "tests"],
+  "extraPaths": ["plugins/repo-guards/scripts", "plugins/irl/scripts", "tools"],
   "venvPath": ".",
   "venv": ".venv",
   "pythonVersion": "3.12",

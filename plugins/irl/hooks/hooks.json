@@ -1,0 +1,55 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py", "session-start"],
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(*bd *)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py", "guard"],
+            "timeout": 15,
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*bd *)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py", "guard"],
+            "timeout": 15,
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "if": "Bash(*bd.exe *)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py", "guard"],
+            "timeout": 15,
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*bd.exe *)",
+            "command": "uv",
+            "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py", "guard"],
+            "timeout": 15,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}

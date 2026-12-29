@@ -1,0 +1,9 @@
+{
+  "name": "agency",
+  "version": "2.0.0-rc.1",
+  "description": "Specialist agents in 14 divisions, from engineering and design to marketing and game development, plus market scan and trend watch",
+  "author": {
+    "name": "Infinite Room Labs"
+  },
+  "repository": "https://github.com/InfiniteRoomLabs/agent-ops"
+}

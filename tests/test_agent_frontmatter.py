@@ -1,4 +1,4 @@
-"""Frontmatter and tool-list checks for every agent under agents/."""
+"""Frontmatter and tool-list checks for every agent in the plugins."""
 
 from __future__ import annotations
 
@@ -7,8 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-AGENTS_DIR = REPO_ROOT / "agents"
+from plugin_layout import PLUGINS, ROOT
 
 ALLOWED_TOOLS = {
     "Read",
@@ -30,7 +29,7 @@ MEMORY_PREFIX = "- **Memory**:"
 
 
 def _agent_files() -> list[Path]:
-    return sorted(AGENTS_DIR.rglob("*.md"))
+    return sorted(path for root in PLUGINS.values() for path in root.glob("agents/**/*.md"))
 
 
 def _split(path: Path) -> tuple[dict, list[str]]:
@@ -49,7 +48,14 @@ def _tool_names(tools) -> list[str]:
     return [str(t).strip() for t in tools]
 
 
-@pytest.mark.parametrize("path", _agent_files(), ids=lambda p: p.relative_to(AGENTS_DIR).as_posix())
+def test_only_agency_ships_agents_except_for_the_backfill_one() -> None:
+    """Agents cost tokens in every session, so the other plugins stay free of them."""
+    elsewhere = [p for p in _agent_files() if not p.is_relative_to(PLUGINS["agency"])]
+    assert [p.stem for p in elsewhere] == ["beads-backfill-analyst"]
+    assert len(_agent_files()) > 150
+
+
+@pytest.mark.parametrize("path", _agent_files(), ids=lambda p: p.relative_to(ROOT).as_posix())
 def test_agent_frontmatter(path: Path) -> None:
     meta, body = _split(path)
 

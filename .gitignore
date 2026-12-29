@@ -3,6 +3,8 @@
 .claude/*
 !.claude/.gitignore
 !.claude/settings.json
+!.claude/rules/
+!.claude/skills/
 .codex/
 .gemini/
 .cursor/

@@ -1,395 +1,218 @@
-# Infinite Room Labs Agency
+# Infinite Room Labs plugins for Claude Code
 
-A Claude Code plugin for running a software company with AI agents. It bundles 156 specialized agent roles with a layer of guardrail hooks and reusable engineering workflows.
+Five Claude Code plugins that Infinite Room Labs uses for its own work: a small core, repository guards, development workflows, specialist agents, and homelab tooling. Install only the ones you want. No plugin needs another.
 
-It packages the agents, skills, commands, and enforcement hooks Infinite Room Labs uses internally.
+> **Updating from 1.x?** Everything used to be in `agency`. After the update `agency` holds only the agents, and **the guard hooks stop running until you install `repo-guards`**. See [Moving from 1.x](#moving-from-1x).
 
-## Quick Start
+## Which plugin, and where
 
-```bash
-# Install, in a Claude Code session (2.1.275 or later)
-/plugin install agency --marketplace InfiniteRoomLabs/agent-ops
+| Plugin | What it is for | Where to enable it | Cost per session |
+|---|---|---|---|
+| `core` | A cost policy for choosing how, and on which model, to run work; an ADHD-friendly output style | Everywhere | about 130 tokens, plus about 160 for the policy text |
+| `repo-guards` | Hooks that keep a repository releasable, and the skills to release it | In each repository that makes releases | about 385 tokens |
+| `workbench` | Development workflows: goal loop, audits, diagrams, architecture models, web UI automation | Where you want them, usually for your user | about 1,200 tokens |
+| `agency` | More than 150 specialist agents in 14 divisions | Only in repositories that use the agents | about 12,000 tokens |
+| `irl` | Tooling for the Infinite Room Labs homelab | On machines that reach that homelab; of little use elsewhere | about 530 tokens |
 
-# Run a workflow skill
-/dep-audit
+The costs are Claude Code's own estimates (`claude plugin details`) for what each session carries even when you use nothing from the plugin.
+
+## Install
+
+In a Claude Code session (2.1.275 or later):
+
+```
+/plugin install core --marketplace InfiniteRoomLabs/agent-ops
 ```
 
-To hand one task to a specialist, type `@` and pick the agent from the list, or
-ask for it by name. To run a whole session as one agent, start Claude Code with
-it from your shell:
+On an older version, add the marketplace first:
+
+```
+/plugin marketplace add InfiniteRoomLabs/agent-ops
+/plugin install core@infinite-room-labs
+```
+
+Once the marketplace is known, install the others by name, from your shell:
+
+```bash
+claude plugin install workbench@infinite-room-labs
+```
+
+The hooks in `repo-guards` and `irl` need [`uv`](https://docs.astral.sh/uv/) on your `PATH`; `core` does not. The hooks use `if` filters (Claude Code 2.1.85), their PowerShell form (2.1.147), and `onFailure` (2.1.295). Run 2.1.295 or later to get all of it.
+
+### Enable a plugin for one repository
+
+Commit this as `.claude/settings.json` in the repository, or merge it into the file you have:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "infinite-room-labs": {
+      "source": { "source": "github", "repo": "InfiniteRoomLabs/agent-ops" }
+    }
+  },
+  "enabledPlugins": {
+    "core@infinite-room-labs": true,
+    "repo-guards@infinite-room-labs": true
+  }
+}
+```
+
+If the repository's `.gitignore` ignores `.claude/`, change that line to `.claude/*` and add `!.claude/settings.json` below it. Otherwise git never sees the file.
+
+These settings enable the plugins but do not install them. In each clone, run this once per plugin:
+
+```bash
+claude plugin install repo-guards@infinite-room-labs --scope project
+```
+
+`--scope user` instead installs a plugin once for all your projects. A cloud session does not add the marketplaces a repository lists.
+
+If you want the agents in a few repositories only, install `agency` with `--scope project` in those. If it is installed for your user, set `"agency@infinite-room-labs": false` in `~/.claude/settings.json` and `true` in the settings of those repositories; project settings win.
+
+## Moving from 1.x
+
+Keep this order: the old hooks run until step 4, so no repository is without guards in between. **If auto-update is on for this marketplace, `agency` may update itself before you start. Your repositories then have no guards until you finish step 3.**
+
+1. Refresh the marketplace: `claude plugin marketplace update infinite-room-labs`.
+2. Install the plugins you want: `claude plugin install core@infinite-room-labs`, and the same for `workbench` or `irl`.
+3. In each repository that relied on the guards, add `"repo-guards@infinite-room-labs": true` under `enabledPlugins` in `.claude/settings.json`, and install it there: `claude plugin install repo-guards@infinite-room-labs --scope project`. Remove the `agency@infinite-room-labs` line only where you do not use the agents.
+4. Bring `agency` to 2.0. Until you do, 1.x stays installed and every guard runs twice.
+   - If you use the agents, run `claude plugin update agency@infinite-room-labs --scope user`. In each clone where you installed it for the project, run it with `--scope project`.
+   - If you do not, run `claude plugin uninstall agency@infinite-room-labs`. That removes it for your user only; in each clone where you installed it for the project, add `--scope project`.
+5. Start a new session. A running one keeps the old hooks.
+6. If you use the output style, change `"outputStyle": "agency:ADHD Accessibility"` to `"core:ADHD Accessibility"`. The old name falls back to the default style with no warning.
+7. Replace the old prefix where you wrote it yourself: `CLAUDE.md` files, scripts, and permission rules.
+
+A part keeps its name and changes its prefix. `/new-goal-loop` still works; the full name is now `workbench:new-goal-loop`.
+
+| Part | Prefix in 1.x | Prefix in 2.0 |
+|---|---|---|
+| `orchestration-cost-policy`, the `ADHD Accessibility` output style | `agency:` | `core:` |
+| `release-prep`, `manual-test`, `public-readiness`, `publish-package`, and the release guard hooks | `agency:` | `repo-guards:` |
+| `new-goal-loop`, `arch-sync`, `likec4-dsl`, `persona-forge`, `prompt-refiner`, `render-mermaid`, `tsdoc`, `dep-audit`, `web-ui-automation-survey`, `web-ui-automation-components` | `agency:` | `workbench:` |
+| `irl-beads`, `initialize-project-in-irl-beads`, `secrets-sync`, `project-onboard`, `tmux-session-capture`, the agent `engineering:beads-backfill-analyst`, and the beads guard hook | `agency:` | `irl:` |
+| `market-scan`, `trend-watch`, all other agents | `agency:` | `agency:` |
+
+`new-agent` is no longer shipped; it only made sense inside this repository. The [changelog](CHANGELOG.md) lists what 2.0 removed and what to use instead.
+
+## `core`
+
+| Part | Purpose |
+|---|---|
+| `/orchestration-cost-policy` | Choose how to run a task (inline, subagents, workflow) and on which model |
+| Session hook | Puts a short version of that policy into each new session |
+| Output style `core:ADHD Accessibility` | Small steps, fewer decisions, visible progress. See the [guide](docs/guides/accessibility-adhd.md) |
+
+Choose the style with `/output-style core:ADHD Accessibility`, or set it in `~/.claude/settings.json`:
+
+```json
+{
+  "outputStyle": "core:ADHD Accessibility"
+}
+```
+
+- **Use the full name.** Without `core:`, the setting silently gives you the default style.
+- **Project settings override user settings.** If the style stays off in one repository, look for an `outputStyle` key in its `.claude/` settings.
+- Restart the session after changing the setting.
+
+To do without the cost policy, leave `core` out. It has no other switch.
+
+## `repo-guards`
+
+| Hook | Runs on | Enforces |
+|---|---|---|
+| changelog-guard | git commit / push | Commits on a protected branch include a `CHANGELOG.md` update |
+| version-guard | git commit / tag | The version is the same in all manifests and newer than the last tag, on protected branches |
+| commit-guard | git add / commit | Staged files do not match ignored or secret patterns |
+| format-files | file edit | Lock files are not edited by hand; `.tf` files are formatted |
+| teammate-gate | teammate goes idle | Markdown the teammate wrote has no smart quotes or other encoding artifacts |
+
+| Skill or command | Purpose |
+|---|---|
+| `/release-prep` | Run a version bump, changelog, tag and release |
+| `/manual-test` | Write, run or retire a manual regression test |
+| `/public-readiness` | Audit a repository before making it public (leaks, license, history) |
+| `/publish-package` | Publish a package to its registry |
+
+Enable this plugin per repository. In a repository on `main` without a `CHANGELOG.md`, changelog-guard writes an example file and blocks the commit, which you do not want everywhere.
+
+The git guards cover the Bash and the PowerShell tool. They start for a command that mentions `git`, and for one Claude Code cannot fully read, such as a command with `$(...)`; other calls start no process. Input a guard cannot read never blocks you.
+
+They read the text of the command, so they catch mistakes and are not a security boundary. They do not see a command that another program runs (`bash -c "..."`, `cmd /c`, `Start-Process`), `git.exe`, a quoted subcommand (`git "commit"`), or a repository named by `GIT_DIR`, and they judge `(cd <dir> && git commit)` in the session's own directory. When the directory after `cd` or `git -C` cannot be read from the command, as in `cd "$(some-command)"`, they allow the command and tell Claude that it was not checked.
+
+version-guard finds common manifests by itself. For more than one version file or another tag prefix, add a `.version-guard.yaml`; [this repository's own](.version-guard.yaml) is an example.
+
+## `workbench`
+
+| Skill or command | Purpose |
+|---|---|
+| `/new-goal-loop` | Set up a repository to build phase by phase toward a `GOAL.md` |
+| `/arch-sync` | Reconcile the LikeC4 model with the code |
+| `/likec4-dsl` | LikeC4 DSL and CLI reference |
+| `/dep-audit` | Audit dependencies for license, security and staleness |
+| `/persona-forge` | Generate and refine a purpose-built persona for a task |
+| `/prompt-refiner` | Restructure a vague prompt into clear instructions |
+| `/render-mermaid` | Render a Mermaid diagram to an image or PDF |
+| `/tsdoc` | Write or fix TypeScript doc comments (TSDoc) |
+| `/web-ui-automation-survey` | Map a live web app, read-only, into an automation report |
+| `/web-ui-automation-components` | Turn that report into typed Puppeteer components and page objects |
+
+For general engineering workflows (architecture decisions, debugging, incident response, testing strategy), use Anthropic's `engineering` plugin: `claude plugin install engineering --marketplace anthropics/knowledge-work-plugins` (Claude Code 2.1.292 or later). For code review, use the built-in `/code-review`.
+
+## `irl`
+
+| Skill or command | Purpose |
+|---|---|
+| `/irl-beads`, `/initialize-project-in-irl-beads` | Set up, repair and backfill beads issue tracking on the homelab |
+| `/project-onboard` | Set up a repository with Infinite Room Labs conventions |
+| `/secrets-sync` | Sync secrets from Bitwarden to Ansible Vault and Kubernetes |
+| `/tmux-session-capture` | Recover terminal context from tmux pane history |
+| Agent `engineering:beads-backfill-analyst` | Turns repository history into candidate issues; `/irl-beads` starts it |
+
+A hook guards the private issue database: `bd` commands that would push or export it into a repository are blocked, in Bash and in PowerShell. It too reads only the text of the command. The database is private, so it is stricter than the git guards: it blocks the command when it cannot run or cannot read its input, and it treats a directory it cannot read from the command as the project.
+
+## `agency`
+
+To hand one task to a specialist, type `@` and pick the agent from the list, or ask for it by name. To run a whole session as one agent, start Claude Code with it from your shell:
 
 ```bash
 claude --agent agency:testing:test-strategist
 ```
 
-Such a session has that agent's system prompt in place of the default one, and
-only the tools the agent lists.
-
-On an older Claude Code, install in two steps:
-
-```bash
-/plugin marketplace add InfiniteRoomLabs/agent-ops
-/plugin install agency@infinite-room-labs
-```
-
-A repository that only lists the plugin under `enabledPlugins` in its
-`.claude/settings.json` does not install it. Run
-`claude plugin install agency@infinite-room-labs --scope project` once in each
-clone, or `--scope user` once for all your projects.
-
-The hooks need [`uv`](https://docs.astral.sh/uv/) on your `PATH`.
-
-## Features
-
-### Specialized agents
-
-156 agents across 14 divisions, from engineering and design through game development and spatial computing. Each one carries a focused system prompt and a scoped tool set, pinned to a model tier. Browse the full [Agent Catalog](#agent-catalog) below, or type `@` in a session.
-
-### Guardrail hooks
-
-The plugin ships Python hooks that enforce repository hygiene while you work. They run on Claude Code's hook events and fail safe, so a malformed payload never blocks you. The one exception is the beads guard: it protects a private database, so a command that mentions `bd` is blocked when the guard cannot run or cannot read its input.
-
-| Hook | Runs on | Enforces |
-|------|---------|----------|
-| version-guard | git commit / tag | semver stays consistent across manifests, tags, and CHANGELOG on protected branches |
-| changelog-guard | git commit / push | protected-branch commits include a CHANGELOG update |
-| commit-guard | git add / commit | staged files don't match gitignored or secret patterns |
-| beads guard | `bd` commands | a project's private issue database is not pushed or exported into the repository |
-| format-files | file edit | lock files are not edited by hand; `.tf` files are formatted |
-| teammate-gate | teammate goes idle | Markdown the teammate wrote has no smart quotes or other encoding artifacts |
-
-Every hook has tests, and the suite runs in CI.
-
-The git and beads guards cover both the Bash and the PowerShell tool. They start for a command that mentions `git` or `bd`, and for one Claude Code cannot fully read, such as a command with `$(...)`; other calls start no process.
-
-They read the text of the command, so they catch mistakes and are not a security boundary. They do not see a command that another program runs (`bash -c "..."`, `cmd /c`, `Start-Process`), `git.exe`, a quoted subcommand (`git "commit"`), or a repository named by `GIT_DIR`, and they judge `(cd <dir> && git commit)` in the session's own directory. When the directory after `cd` or `git -C` cannot be read from the command, as in `cd "$(some-command)"`, the git guards allow the command and tell Claude that it was not checked; the beads guard treats that directory as the project.
-
-These hooks use `if` filters (Claude Code 2.1.85), their PowerShell form (2.1.147), and `onFailure` (2.1.295). Run 2.1.295 or later to get all of it.
-
-### Workflow skills and commands
-
-19 skills cover recurring work: dependency audits, release prep, architecture models, manual test scripts, web UI automation, and public-release readiness. Four slash commands handle packaging, trends, architecture sync and issue-tracker setup. See [Skills](#skills) and [Commands](#commands).
-
-General engineering workflows (architecture decisions, debugging, incident response, testing strategy) come from Anthropic's `engineering` plugin, and code review from the built-in `/code-review`:
-
-```bash
-# Claude Code 2.1.292 or later
-claude plugin install engineering --marketplace anthropics/knowledge-work-plugins
-```
-
-### Worktrees
-
-The plugin adds no worktree hooks; Claude Code's own git worktrees apply. Add `.claude/worktrees/` to your `.gitignore`. A new worktree starts from the remote default branch; to start it from your local `HEAD`, set `"worktree": {"baseRef": "head"}` in `.claude/settings.json`.
-
-### Output styles
-
-Activate a shipped output style per session or per project, such as an ADHD-friendly mode that chunks work into small steps and tracks progress. See [Output Styles](#output-styles).
-
-## Agent Catalog
-
-### Core (2 agents)
-
-| Agent | Model | Role |
-|-------|-------|------|
-| CEO | opus | Strategic leadership, founding principles, cross-division coordination |
-| Reality Checker | opus | Final quality authority, evidence-based validation |
-
-### Engineering (28 agents)
-
-| Agent | Model | Role |
-|-------|-------|------|
-| CTO | opus | Strategic technology leadership, architecture decisions |
-| VP Engineering | opus | Standards enforcement, cross-team coordination |
-| DevOps Manager | sonnet | Task assignment, deployment coordination |
-| Security Lead | sonnet | Security review gate, threat modeling |
-| Infrastructure Engineer | sonnet | Terraform, Terragrunt, IaC |
-| CI/CD Engineer | sonnet | GitHub Actions, build pipelines |
-| Platform Engineer | sonnet | Cloudflare, DNS, CDN |
-| Code Reviewer | sonnet | Code and infrastructure review |
-| OSS Health Checker | sonnet | Open source readiness audits |
-| Frontend Developer | sonnet | React, Vue, Angular, web apps |
-| Backend Architect | sonnet | System design, APIs, databases |
-| AI Engineer | sonnet | ML models, AI integration |
-| Senior Developer | sonnet | Full-stack implementation |
-| Mobile App Builder | sonnet | iOS, Android, cross-platform |
-| Rapid Prototyper | sonnet | Fast MVP and PoC creation |
-| Database Optimizer | sonnet | Query optimization, schema design |
-| Data Engineer | sonnet | Data pipelines, ETL |
-| Technical Writer | sonnet | Documentation, API references |
-| Git Workflow Master | sonnet | Git strategy, branching models |
-| Incident Response Commander | sonnet | Production incident management |
-| Solidity Smart Contract Engineer | sonnet | Blockchain, smart contracts |
-| Threat Detection Engineer | sonnet | Security monitoring, threat hunting |
-| Embedded Firmware Engineer | sonnet | IoT, firmware, embedded systems |
-| Autonomous Optimization Architect | sonnet | Self-optimizing systems |
-| Feishu Integration Developer | sonnet | Feishu/Lark platform integration |
-| WeChat Mini Program Developer | sonnet | WeChat mini program development |
-| Infrastructure Intern | haiku | Infra scaffolding, research |
-| CI/CD Intern | haiku | CI/CD validation, documentation |
-
-### Design (8 agents)
-
-| Agent | Model | Role |
-|-------|-------|------|
-| UI Designer | sonnet | Visual design systems, component libraries |
-| UX Architect | sonnet | Information architecture, interaction design |
-| UX Researcher | sonnet | User research, usability testing |
-| Brand Guardian | sonnet | Brand identity, consistency |
-| Visual Storyteller | sonnet | Visual narratives, multimedia content |
-| Image Prompt Engineer | sonnet | AI image generation prompts |
-| Inclusive Visuals Specialist | sonnet | Accessible, diverse visual design |
-| Whimsy Injector | sonnet | Personality, delight, playful elements |
-
-### Marketing (26 agents)
-
-| Agent | Model | Role |
-|-------|-------|------|
-| Growth Hacker | sonnet | Data-driven user acquisition |
-| Content Creator | sonnet | Multi-platform content campaigns |
-| Social Media Strategist | sonnet | Cross-platform social strategy |
-| SEO Specialist | sonnet | Search engine optimization |
-| Twitter Engager | sonnet | Twitter/X engagement and growth |
-| TikTok Strategist | sonnet | Short-form video strategy |
-| Instagram Curator | sonnet | Visual social media curation |
-| Reddit Community Builder | sonnet | Reddit engagement and communities |
-| LinkedIn Content Creator | sonnet | Professional network content |
-| Podcast Strategist | sonnet | Podcast production and growth |
-| App Store Optimizer | sonnet | ASO, app discoverability |
-| Book Co-Author | sonnet | Book writing collaboration |
-| Carousel Growth Engine | sonnet | Carousel content strategy |
-| Baidu SEO Specialist | sonnet | Chinese search optimization |
-| Bilibili Content Strategist | sonnet | Bilibili platform strategy |
-| Douyin Strategist | sonnet | Chinese TikTok (Douyin) strategy |
-| Kuaishou Strategist | sonnet | Kuaishou platform strategy |
-| WeChat Official Account | sonnet | WeChat content management |
-| Weibo Strategist | sonnet | Weibo platform strategy |
-| Xiaohongshu Specialist | sonnet | Xiaohongshu (Little Red Book) strategy |
-| Zhihu Strategist | sonnet | Zhihu Q&A platform strategy |
-| Livestream Commerce Coach | sonnet | Live selling strategy |
-| Short Video Editing Coach | sonnet | Short-form video production |
-| China E-Commerce Operator | sonnet | Chinese e-commerce operations |
-| Cross-Border E-Commerce | sonnet | International e-commerce |
-| Private Domain Operator | sonnet | WeChat private traffic |
-
-### Sales (8 agents)
-
-| Agent | Model | Role |
-|-------|-------|------|
-| Account Strategist | sonnet | Account management and growth |
-| Sales Coach | sonnet | Sales team training and enablement |
-| Deal Strategist | sonnet | Deal structure and negotiation |
-| Discovery Coach | sonnet | Discovery call methodology |
-| Sales Engineer | sonnet | Technical sales support |
-| Outbound Strategist | sonnet | Outbound prospecting |
-| Pipeline Analyst | sonnet | Pipeline analytics and forecasting |
-| Proposal Strategist | sonnet | Proposal writing and strategy |
-
-### Paid Media (7 agents)
-
-| Agent | Model | Role |
-|-------|-------|------|
-| PPC Strategist | sonnet | Pay-per-click campaign management |
-| Paid Social Strategist | sonnet | Paid social media advertising |
-| Programmatic Buyer | sonnet | Programmatic ad buying |
-| Creative Strategist | sonnet | Ad creative strategy |
-| Auditor | sonnet | Ad spend and performance auditing |
-| Search Query Analyst | sonnet | Search query optimization |
-| Tracking Specialist | sonnet | Ad tracking and attribution |
-
-### Product (3 agents)
-
-| Agent | Model | Role |
-|-------|-------|------|
-| Sprint Prioritizer | sonnet | Agile sprint planning, RICE scoring |
-| Feedback Synthesizer | sonnet | User feedback analysis |
-| Behavioral Nudge Engine | sonnet | Behavioral design patterns |
-
-### Project Management (5 agents)
-
-| Agent | Model | Role |
-|-------|-------|------|
-| Studio Producer | sonnet | Portfolio-level orchestration |
-| Project Shepherd | sonnet | Cross-functional coordination |
-| Studio Operations | sonnet | Day-to-day process optimization |
-| Experiment Tracker | sonnet | A/B testing and experiments |
-| Jira Workflow Steward | sonnet | Jira workflow management |
-
-### Testing (6 agents)
-
-| Agent | Model | Role |
-|-------|-------|------|
-| Evidence Collector | sonnet | Screenshot-based QA validation |
-| Test Results Analyzer | sonnet | Test evaluation and metrics |
-| Performance Benchmarker | sonnet | Performance measurement |
-| API Tester | sonnet | API validation and testing |
-| Accessibility Auditor | sonnet | WCAG compliance testing |
-| Workflow Optimizer | sonnet | Process improvement |
-
-### Support (6 agents)
-
-| Agent | Model | Role |
-|-------|-------|------|
-| Support Responder | sonnet | Customer service and issue resolution |
-| Analytics Reporter | sonnet | Data analysis and dashboards |
-| Finance Tracker | sonnet | Financial planning and tracking |
-| Infrastructure Maintainer | sonnet | System reliability and operations |
-| Legal Compliance Checker | sonnet | Legal and regulatory compliance |
-| Executive Summary Generator | sonnet | Stakeholder report generation |
-
-### Research (2 agents)
-
-| Agent | Model | Role |
-|-------|-------|------|
-| Competitor Scanner | sonnet | Competitive intelligence |
-| Tech Evaluator | sonnet | Technology comparison and evaluation |
-
-### Spatial Computing (6 agents)
-
-| Agent | Model | Role |
-|-------|-------|------|
-| XR Interface Architect | sonnet | Spatial interaction design |
-| XR Immersive Developer | sonnet | WebXR and immersive tech |
-| visionOS Spatial Engineer | sonnet | Apple visionOS development |
-| macOS Spatial Metal Engineer | sonnet | Metal and spatial computing on macOS |
-| XR Cockpit Interaction Specialist | sonnet | Cockpit-based control systems |
-| Terminal Integration Specialist | sonnet | Terminal and CLI integration for XR |
-
-### Game Development (19 agents)
-
-| Agent | Model | Role |
-|-------|-------|------|
-| Game Designer | sonnet | Core game design and mechanics |
-| Level Designer | sonnet | Level and environment design |
-| Narrative Designer | sonnet | Story, dialogue, world-building |
-| Technical Artist | sonnet | Art pipeline and shader development |
-| Game Audio Engineer | sonnet | Audio systems and sound design |
-| Unity Architect | sonnet | Unity architecture and systems |
-| Unity Shader Graph Artist | sonnet | Unity shader development |
-| Unity Multiplayer Engineer | sonnet | Unity networking and multiplayer |
-| Unity Editor Tool Developer | sonnet | Unity editor extensions |
-| Unreal Systems Engineer | sonnet | Unreal Engine systems |
-| Unreal World Builder | sonnet | Unreal environment creation |
-| Unreal Technical Artist | sonnet | Unreal art pipeline |
-| Unreal Multiplayer Architect | sonnet | Unreal networking |
-| Godot Gameplay Scripter | sonnet | Godot GDScript development |
-| Godot Shader Developer | sonnet | Godot shader programming |
-| Godot Multiplayer Engineer | sonnet | Godot networking |
-| Roblox Experience Designer | sonnet | Roblox experience design |
-| Roblox Systems Scripter | sonnet | Roblox Lua scripting |
-| Roblox Avatar Creator | sonnet | Roblox avatar systems |
-
-### Specialized (21 agents)
-
-| Agent | Model | Role |
-|-------|-------|------|
-| Developer Advocate | sonnet | Developer relations and advocacy |
-| MCP Builder | sonnet | Model Context Protocol server development |
-| Document Generator | sonnet | Automated document creation |
-| Model QA | sonnet | AI model quality assurance |
-| Cultural Intelligence Strategist | sonnet | Cross-cultural business strategy |
-| LSP Index Engineer | sonnet | Language server protocol development |
-| Blockchain Security Auditor | sonnet | Smart contract security |
-| Compliance Auditor | sonnet | Regulatory compliance |
-| Accounts Payable Agent | sonnet | Invoice processing automation |
-| Data Consolidation Agent | sonnet | Data integration and consolidation |
-| Sales Data Extraction Agent | sonnet | CRM data extraction |
-| Report Distribution Agent | sonnet | Automated report delivery |
-| Identity Graph Operator | sonnet | Identity resolution and matching |
-| Agentic Identity Trust | sonnet | AI identity and trust frameworks |
-| Corporate Training Designer | sonnet | Training program development |
-| Healthcare Marketing Compliance | sonnet | Healthcare marketing regulations |
-| Government Digital Presales Consultant | sonnet | Government technology consulting |
-| Study Abroad Advisor | sonnet | International education guidance |
-| Recruitment Specialist | sonnet | Talent acquisition and hiring |
-| Supply Chain Strategist | sonnet | Supply chain optimization |
-| ZK Steward | sonnet | Zettelkasten-style knowledge-base management |
-
-## Skills
-
-19 skills, each a focused workflow you can start with a slash command.
-
-**Engineering and delivery**
-
-| Skill | Purpose |
-|-------|---------|
-| `/dep-audit` | Audit dependencies for license, security, and staleness |
-| `/tsdoc` | Write or fix TypeScript doc comments (TSDoc) |
-| `/release-prep` | Run a version bump, CHANGELOG, tag, and release |
-| `/likec4-dsl` | LikeC4 DSL and CLI reference |
-| `/manual-test` | Write, run, or retire a manual regression test |
-| `/new-goal-loop` | Set up a repo to build phase by phase toward a `GOAL.md` |
-| `/web-ui-automation-survey` | Map a live web app read-only into a Page -> Component -> Element automation report |
-| `/web-ui-automation-components` | Turn that survey report into typed Puppeteer components and page objects |
-
-**Repository, research, and meta**
-
-| Skill | Purpose |
-|-------|---------|
-| `/new-agent` | Scaffold a new agent, skill, or command |
-| `/project-onboard` | Set up a repo with IRL conventions |
-| `/public-readiness` | Audit a repo before making it public (leaks, license, history scrub) |
-| `/secrets-sync` | Sync secrets from Bitwarden to Ansible Vault and Kubernetes |
-| `/prompt-refiner` | Restructure a vague prompt into clear instructions |
-| `/persona-forge` | Generate and refine a purpose-built persona for a task |
-| `/render-mermaid` | Render a mermaid diagram to an image or PDF |
-| `/market-scan` | Analyze a market segment and its competitors |
-| `/orchestration-cost-policy` | Choose how to run a task and on which model |
-| `/tmux-session-capture` | Recover terminal context from tmux pane history |
-| `/irl-beads` | Set up and repair beads issue tracking on the IRL homelab |
-
-## Commands
-
-| Command | Description |
-|---------|-------------|
-| `/arch-sync` | Reconcile the LikeC4 model with the code |
-| `/initialize-project-in-irl-beads` | Set up beads for a repository |
-| `/publish-package` | Package publishing workflow |
-| `/trend-watch` | Quick trend check for technologies/markets |
-
-## Output Styles
-
-The plugin ships output styles from `output-styles/` (declared via `outputStyles` in `.claude-plugin/plugin.json`).
-
-| Style | Description |
-|-------|-------------|
-| `agency:ADHD Accessibility` | ADHD-friendly communication: micro-chunking, reduced decisions, momentum preservation, progress tracking |
-
-### Registering an Output Style
-
-Plugin-shipped styles register under a **plugin-namespaced name** (`agency:<style name>`). The plain style name only matches files in `~/.claude/output-styles/`. If the name does not resolve, Claude Code silently falls back to the default style with no warning.
-
-Activate from inside a session (persists to settings):
-
-```
-/output-style agency:ADHD Accessibility
-```
-
-Or set it directly in `~/.claude/settings.json`:
-
-```json
-{
-  "outputStyle": "agency:ADHD Accessibility"
-}
-```
-
-Two gotchas:
-
-- **Use the namespaced name.** `"outputStyle": "ADHD Accessibility"` (no `agency:` prefix) silently resolves to the default style.
-- **Project settings override user settings.** An `outputStyle` key in a repo's `.claude/settings.local.json` or `.claude/settings.json` beats the user-level setting in that repo. Remove it if the style mysteriously stays off in one project.
-
-Output styles resolve at session start, so restart the session after changing the setting.
-
-## Architecture
-
-This repo is a single plugin. Claude Code loads every agent definition under `agents/`, grouped by division.
-
-## Testing
-
-Run `uv run pytest`. Conventions, the testing standards, and manual end-to-end checks are documented in [`TESTING.md`](TESTING.md).
+Such a session has that agent's system prompt in place of the default one, and only the tools the agent lists.
+
+`/market-scan` analyzes a market segment and its competitors. `/trend-watch` is a quick trend check for a technology or a market.
+
+An agent's full name is `agency:<division>:<name>`:
+
+| Division | Agents |
+|---|---|
+| `core` | `ceo`, `reality-checker` |
+| `design` | `brand-guardian`, `image-prompt-engineer`, `inclusive-visuals-specialist`, `ui-designer`, `ux-architect`, `ux-researcher`, `visual-storyteller`, `whimsy-injector` |
+| `engineering` | `ai-cost-optimizer`, `ai-engineer`, `backend-architect`, `cicd-engineer`, `cicd-intern`, `code-reviewer`, `cto`, `data-engineer`, `database-optimizer`, `debugger`, `devops-manager`, `embedded-firmware-engineer`, `entropy`, `feishu-integration-developer`, `frontend-developer`, `git-workflow-master`, `incident-response-commander`, `infra-engineer`, `infra-intern`, `integration-engineer`, `mobile-app-builder`, `oss-health-checker`, `platform-engineer`, `rapid-prototyper`, `security-lead`, `senior-developer`, `solidity-smart-contract-engineer`, `technical-writer`, `threat-detection-engineer`, `vp-engineering`, `wechat-mini-program-developer` |
+| `game-development` | `audio-engineer`, `designer`, `godot-gameplay-scripter`, `godot-multiplayer-engineer`, `godot-shader-developer`, `level-designer`, `narrative-designer`, `roblox-avatar-creator`, `roblox-experience-designer`, `roblox-systems-scripter`, `technical-artist`, `unity-architect`, `unity-editor-tool-developer`, `unity-multiplayer-engineer`, `unity-shader-graph-artist`, `unreal-multiplayer-architect`, `unreal-systems-engineer`, `unreal-technical-artist`, `unreal-world-builder` |
+| `marketing` | `app-store-optimizer`, `baidu-seo-specialist`, `bilibili-content-strategist`, `book-co-author`, `carousel-growth-engine`, `china-ecommerce-operator`, `content-creator`, `cross-border-ecommerce`, `douyin-strategist`, `growth-hacker`, `instagram-curator`, `kuaishou-strategist`, `linkedin-content-creator`, `livestream-commerce-coach`, `podcast-strategist`, `private-domain-operator`, `reddit-community-builder`, `seo-specialist`, `short-video-editing-coach`, `social-media-strategist`, `tiktok-strategist`, `twitter-engager`, `wechat-official-account`, `weibo-strategist`, `xiaohongshu-specialist`, `zhihu-strategist` |
+| `paid-media` | `auditor`, `creative-strategist`, `paid-social-strategist`, `ppc-strategist`, `programmatic-buyer`, `search-query-analyst`, `tracking-specialist` |
+| `product` | `behavioral-nudge-engine`, `feedback-synthesizer`, `requirements-engineer`, `sprint-prioritizer` |
+| `project-management` | `experiment-tracker`, `jira-workflow-steward`, `project-shepherd`, `retro-facilitator`, `studio-operations`, `studio-producer`, `workflow-optimizer` |
+| `research` | `calm-company-underwriter`, `competitor-scanner`, `lead-finder`, `tech-evaluator` |
+| `sales` | `account-strategist`, `coach`, `deal-strategist`, `discovery-coach`, `engineer`, `outbound-strategist`, `pipeline-analyst`, `proposal-strategist` |
+| `spatial-computing` | `macos-spatial-metal-engineer`, `terminal-integration-specialist`, `visionos-spatial-engineer`, `xr-cockpit-interaction-specialist`, `xr-immersive-developer`, `xr-interface-architect` |
+| `specialized` | `agentic-identity-trust`, `blockchain-security-auditor`, `compliance-auditor`, `corporate-training-designer`, `cultural-intelligence-strategist`, `data-consolidation-agent`, `developer-advocate`, `document-generator`, `government-digital-presales-consultant`, `healthcare-marketing-compliance`, `identity-graph-operator`, `lsp-index-engineer`, `mcp-builder`, `model-qa`, `recruitment-specialist`, `report-distribution-agent`, `sales-data-extraction-agent`, `study-abroad-advisor`, `supply-chain-strategist`, `zk-steward` |
+| `support` | `accounts-payable-agent`, `analytics-reporter`, `executive-summary-generator`, `financial-controller`, `legal-compliance-checker`, `support-responder` |
+| `testing` | `accessibility-auditor`, `api-tester`, `evidence-collector`, `performance-benchmarker`, `qa-triage-lead`, `test-results-analyzer`, `test-strategist` |
+
+## Worktrees
+
+No plugin here adds worktree hooks; Claude Code's own git worktrees apply. Add `.claude/worktrees/` to your `.gitignore`. A new worktree starts from the remote default branch; to start it from your local `HEAD`, set `"worktree": {"baseRef": "head"}` in `.claude/settings.json`.
+
+## Contributing and testing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to change a plugin and load it from a clone, and [TESTING.md](TESTING.md) for the test suite, which also runs in CI.
 
 ## Origins
 
-This agency merges two sources:
+The agents merge two sources:
 - **IRL agent-ops** (v0.2.x): Governance infrastructure, Iron Laws, DevOps org chart
 - **Agency Agents** (MIT): 142+ battle-tested agent personalities across 12 business divisions
 

@@ -70,6 +70,13 @@ class TestConfig:
         once = ib.privatize_config(BD_CONFIG, "h.example", 30307, "db1")
         assert ib.privatize_config(once, "h.example", 30307, "db1") == once
 
+    def test_privatize_replaces_a_block_written_by_1x(self) -> None:
+        """1.x named another plugin in the marker; a second block would follow it."""
+        once = ib.privatize_config(BD_CONFIG, "h.example", 30307, "db1")
+        old = once.replace("managed by irl:", "managed by agency:")
+        assert old != once
+        assert ib.privatize_config(old, "h.example", 30307, "db1") == once
+
     def test_privatize_keeps_unrelated_blocks(self) -> None:
         out = ib.privatize_config("audit:\n    enabled: true\ndolt:\n    host: old\n", "h", 1, "d")
         blocks = ib.top_level_blocks(out)

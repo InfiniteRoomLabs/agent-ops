@@ -1,4 +1,5 @@
-"""Checks on hooks/hooks.json, and on the rule that every script has a test."""
+"""Checks on every plugin's hooks/hooks.json, and on the rule that every script
+has a test."""
 
 from __future__ import annotations
 
@@ -13,21 +14,36 @@ from typing import Any
 import pytest
 
 import format_files
+from plugin_layout import PLUGINS, ROOT
 
-ROOT = Path(__file__).resolve().parent.parent
 PLUGIN_ROOT = "${CLAUDE_PLUGIN_ROOT}"
+GUARD_SCRIPTS = PLUGINS["repo-guards"] / "scripts"
 GIT_GUARDS = ["changelog-guard.py", "version_guard.py", "commit_guard.py"]
+HOOK_FILES = {
+    name: root / "hooks" / "hooks.json"
+    for name, root in PLUGINS.items()
+    if (root / "hooks" / "hooks.json").exists()
+}
 
 
-def _handlers() -> list[tuple[str, str | None, dict[str, Any]]]:
-    """(event, matcher, handler) for every hook the plugin registers."""
-    events = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+def _handlers(*plugins: str) -> list[tuple[str, str | None, dict[str, Any]]]:
+    """(event, matcher, handler) for every hook the named plugins register, or
+    all plugins."""
     return [
         (event, group.get("matcher"), handler)
-        for event, groups in events.items()
+        for name in plugins or HOOK_FILES
+        for event, groups in json.loads(HOOK_FILES[name].read_text(encoding="utf-8"))[
+            "hooks"
+        ].items()
         for group in groups
         for handler in group["hooks"]
     ]
+
+
+def _named_files(handler: dict[str, Any]) -> list[str]:
+    """The plugin files a handler names, relative to the plugin."""
+    text = " ".join([handler["command"], *handler.get("args", [])])
+    return re.findall(r"\$\{CLAUDE_PLUGIN_ROOT\}/([\w./-]+)", text)
 
 
 def _script(handler: dict[str, Any]) -> str:
@@ -67,13 +83,26 @@ def test_shell_form_commands_quote_the_plugin_root() -> None:
             assert "CLAUDE_PLUGIN_ROOT" not in unquoted, handler["command"]
 
 
-def test_every_named_file_exists() -> None:
-    for _, _, handler in _handlers():
-        text = " ".join([handler["command"], *handler.get("args", [])])
-        paths = re.findall(r"\$\{CLAUDE_PLUGIN_ROOT\}/([\w./-]+)", text)
-        assert paths, f"no plugin file in {text!r}"
+@pytest.mark.parametrize("plugin", HOOK_FILES)
+def test_every_named_file_exists(plugin: str) -> None:
+    for _, _, handler in _handlers(plugin):
+        paths = _named_files(handler)
+        assert paths, f"no plugin file in {handler}"
         for path in paths:
-            assert (ROOT / path).is_file(), path
+            assert (PLUGINS[plugin] / path).is_file(), path
+
+
+def test_each_hook_is_in_its_own_plugin() -> None:
+    """The release guards are a choice each repository makes, so they never run
+    from `core`, which is on everywhere."""
+    assert {
+        plugin: {Path(f).name for _, _, h in _handlers(plugin) for f in _named_files(h)}
+        for plugin in HOOK_FILES
+    } == {
+        "core": {"orchestration-cost-policy.md"},
+        "repo-guards": {*GIT_GUARDS, "format_files.py", "teammate-gate.py"},
+        "irl": {"irl_beads.py"},
+    }
 
 
 # -- filters: which calls start a hook --------------------------------------------
@@ -152,8 +181,8 @@ def test_git_guards_start_with_the_standard_library_only(script: str) -> None:
     the guard itself."""
     code = (
         "import runpy, sys\n"
-        f"sys.path.insert(0, {str(ROOT / 'scripts')!r})\n"
-        f"runpy.run_path({str(ROOT / 'scripts' / script)!r}, run_name='guard')\n"
+        f"sys.path.insert(0, {str(GUARD_SCRIPTS)!r})\n"
+        f"runpy.run_path({str(GUARD_SCRIPTS / script)!r}, run_name='guard')\n"
         "slow = {'pydantic', 'typer', 'click', 'yaml', 'semver', 'dataclasses'}\n"
         "print(sorted(slow & set(sys.modules)))\n"
     )
@@ -163,14 +192,23 @@ def test_git_guards_start_with_the_standard_library_only(script: str) -> None:
 
 # -- testing standard S1 -------------------------------------------------------------
 
-# Script names (scripts/<name>) that need no test file, each with a reason.
+# Script names that need no test file, each with a reason.
 UNTESTED_ON_PURPOSE: dict[str, str] = {}
+SCRIPTS = sorted(
+    p.name
+    for folder in ("plugins/*/scripts", "plugins/*/skills/*", "tools")
+    for p in ROOT.glob(f"{folder}/*.py")
+)
 
 
-@pytest.mark.parametrize("script", sorted(p.name for p in (ROOT / "scripts").glob("*.py")))
+def test_scripts_are_found() -> None:
+    assert {"changelog-guard.py", "irl_beads.py", "render_mermaid.py", "set_version.py"} <= {*SCRIPTS}
+
+
+@pytest.mark.parametrize("script", SCRIPTS)
 def test_every_script_has_a_test_file(script: str) -> None:
-    """Standard S1 in TESTING.md: scripts/foo-bar.py -> tests/test_foo_bar.py."""
+    """Standard S1 in TESTING.md: foo-bar.py -> tests/test_foo_bar.py."""
     if script in UNTESTED_ON_PURPOSE:
         pytest.skip(UNTESTED_ON_PURPOSE[script])
     expected = ROOT / "tests" / f"test_{Path(script).stem.replace('-', '_')}.py"
-    assert expected.is_file(), f"scripts/{script} needs tests/{expected.name}"
+    assert expected.is_file(), f"{script} needs tests/{expected.name}"

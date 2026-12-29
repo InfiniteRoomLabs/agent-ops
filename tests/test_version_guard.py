@@ -625,3 +625,48 @@ def test_hook_semicolon_hop_also_judges_session_repo(
     code, _, err = fire(command, git_repo)
     assert code == 2
     assert "separate Bash calls" in err
+
+
+# -- pre-release versions --
+
+
+@pytest.mark.parametrize(
+    "strategy,tags,commit,manifest,allowed",
+    [
+        ("manifest-only", ["1.0.0"], None, "2.0.0-rc.1", True),
+        ("manifest-only", ["2.0.0-rc.1"], None, "2.0.0-rc.1", False),
+        ("manifest-only", ["2.0.0-rc.1"], None, "2.0.0-rc.2", True),
+        ("manifest-only", ["2.0.0-rc.1"], None, "2.0.0", True),
+        # The final release is newer than its candidates, also in the tag list.
+        ("manifest-only", ["2.0.0-rc.1", "2.0.0"], None, "2.0.0", False),
+        ("manifest-only", ["2.0.0-rc.1", "2.0.0"], None, "2.0.1", True),
+        # A candidate for the version the commits call for is high enough.
+        ("conventional", ["1.0.0"], "feat!: x", "2.0.0-rc.1", True),
+        ("conventional", ["1.0.0"], "feat!: x", "1.1.0-rc.1", False),
+        # Commits after a candidate do not move the version it is a candidate for.
+        ("conventional", ["2.0.0-rc.1"], "feat: x", "2.0.0-rc.2", True),
+        ("conventional", ["2.0.0-rc.1"], "feat: x", "2.0.0", True),
+        ("conventional", ["2.0.0-rc.1"], "feat: x", "2.0.0-rc.1", False),
+        # Nothing calls for a new version, but this one is older than the tag.
+        ("conventional", ["2.0.0-rc.2"], "chore: x", "2.0.0-rc.1", False),
+    ],
+)
+def test_release_commit_with_a_pre_release_version(
+    git_repo: Path, fire, strategy: str, tags: list[str], commit: str | None, manifest: str, allowed: bool
+) -> None:
+    (git_repo / ".version-guard.yaml").write_text(f"strategy: {strategy}\ntag_prefix: core--v\n")
+    for tag in tags:
+        sp.run(["git", "tag", "-a", f"core--v{tag}", "-m", tag], check=True)
+    if commit:
+        sp.run(["git", "commit", "-q", "--allow-empty", "-m", commit], check=True)
+    (git_repo / "package.json").write_text(json.dumps({"version": manifest}))
+    code, out, _ = fire(f"git commit -m 'release: v{manifest}'")
+    assert (code == 0, out) == (allowed, "")
+
+
+@pytest.mark.parametrize("manifest,code", [("2.0.0-rc.1", 0), ("2.0.0", 2)])
+def test_a_pre_release_tag_must_match_the_manifest(
+    git_repo: Path, fire, manifest: str, code: int
+) -> None:
+    (git_repo / "package.json").write_text(json.dumps({"version": manifest}))
+    assert fire("git tag -a v2.0.0-rc.1 -m 'v2.0.0-rc.1'")[0] == code

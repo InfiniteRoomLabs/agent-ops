@@ -1,6 +1,8 @@
 [project]
 name = "agent-ops"
-version = "1.31.2"
+# Not a release version, and it never changes: the plugins carry their own in
+# plugins/*/.claude-plugin/plugin.json (see tools/set_version.py).
+version = "0.0.0"
 description = "Dev environment for agent-ops scripts/tests. Scripts run via uv with PEP 723 inline deps; this file exists only so the editor LSP can resolve imports."
 requires-python = ">=3.12"
 dependencies = [
@@ -25,17 +27,17 @@ exclude-newer = "7 days"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["scripts"]
+pythonpath = ["plugins/repo-guards/scripts", "plugins/irl/scripts", "tools"]
 
 [tool.pyright]
-include = ["scripts", "tests"]
-extraPaths = ["scripts"]
+include = ["plugins", "tools", "tests"]
+extraPaths = ["plugins/repo-guards/scripts", "plugins/irl/scripts", "tools"]
 venvPath = "."
 venv = ".venv"
 
 [tool.basedpyright]
-include = ["scripts", "tests"]
-extraPaths = ["scripts"]
+include = ["plugins", "tools", "tests"]
+extraPaths = ["plugins/repo-guards/scripts", "plugins/irl/scripts", "tools"]
 venvPath = "."
 venv = ".venv"
 pythonVersion = "3.12"

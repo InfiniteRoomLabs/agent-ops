@@ -1,0 +1,9 @@
+{
+  "name": "irl",
+  "version": "2.0.0-rc.1",
+  "description": "Tooling for the Infinite Room Labs homelab: beads issue tracking, secrets sync, repository onboarding and terminal capture. Of little use elsewhere",
+  "author": {
+    "name": "Infinite Room Labs"
+  },
+  "repository": "https://github.com/InfiniteRoomLabs/agent-ops"
+}
