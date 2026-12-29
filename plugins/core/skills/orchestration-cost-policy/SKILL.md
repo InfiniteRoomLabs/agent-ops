@@ -11,6 +11,8 @@ tags:
 
 One rule, globally: **pick the mechanism and model tier that produce the best results for the fewest tokens, evaluated per task as (model effectiveness for this task) vs (token cost).** No loyalty to any tool.
 
+A process the user chose, with its own review gate or model table, takes precedence over everything below; this policy fills the gaps it leaves.
+
 ## Model tier selection
 
 | Task shape | Tier | Effort |
