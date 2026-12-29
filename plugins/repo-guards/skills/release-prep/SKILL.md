@@ -18,13 +18,13 @@ Guide a repository through a complete release cycle: version bump, CHANGELOG upd
 
 **NO RELEASE WITH A FAILED, BLOCKED, STALE, OR UNRUN MANUAL TEST.** If the repo has `test/manual/` or `tests/manual/`, every `MT-*.md` there (not `retired/`) must end its `.results` file with a `result=PASS` (or a Step 4a `result=SKIP`) line carrying the version being released, before Step 5. An empty `.results` file is an unrun test and stops the release. Format and run procedure: the `manual-test` skill.
 
-## Prerequisite: Release Readiness Certificate
+## Sign-off, if there is one
 
-Before starting the release cycle, check for a **Release Readiness Certificate** from the Reality Checker agent (`agency:core:reality-checker`). This certificate confirms the version has passed final quality validation. The agent comes with the separate `agency` plugin: where that is not enabled and no certificate is present, skip this section.
+Someone may already have judged this version: a readiness certificate, a QA verdict, a review. It does not matter who wrote it.
 
-- If a certificate is present and its status is **READY FOR RELEASE**, proceed with Step 1 using the version specified in the certificate.
-- If no certificate is present, ask the user whether to request one by invoking Reality Checker first. Do not block if the user explicitly opts to skip, but warn that releasing without certification bypasses the final quality gate.
-- If a certificate is present but its status is **NOT READY**, stop and surface the blocking reasons. Do not proceed until the blockers are resolved and a new certificate with READY status is provided.
+- **NOT READY**, or any other no: stop and show the blocking reasons. Go on only with a new sign-off that says yes.
+- **READY**: release the version it names. Take that as the new version in Step 2 instead of asking.
+- **No sign-off**: go on with Step 0. A release does not need one, so do not ask for it.
 
 ## Step 0: Check for Repo-Local Release Tooling
 
@@ -39,6 +39,9 @@ OVERRIDE the generic steps below. Before anything else:
    release tasks.
 3. If found, use the repo's tooling for Step 4 (and any other step it
    covers) instead of hand-editing manifests. Repo convention wins.
+4. Find the changelog file. It is the one the `changelog` key of
+   `.version-guard.yaml` names, at the root of the repo; without that key it is
+   `CHANGELOG.md`. The steps below call it `{changelog}`.
 
 Example: a repo with several manifests that share a version may ship a
 script that writes them all. Editing them by hand risks a mismatch, which
@@ -101,7 +104,7 @@ Present the draft CHANGELOG entry to the user for review. Use this format:
 - Description of fix (#PR)
 ```
 
-Edit CHANGELOG.md to insert the new entry below `## [Unreleased]` (or at the top if no Unreleased section exists).
+Edit `{changelog}` to insert the new entry below `## [Unreleased]` (or at the top if no Unreleased section exists). If the file has its own format, keep that format.
 
 ## Step 4: Bump Version
 
@@ -137,7 +140,7 @@ Set `testdir` once: `test` if `test/manual/` exists, `tests` if `tests/manual/` 
 Stage the changed files and create a release commit:
 
 ```
-git add CHANGELOG.md {manifest files}
+git add {changelog} {manifest files}
 [ -d test/manual ] && git add test/manual/*.results; [ -d tests/manual ] && git add tests/manual/*.results
 git commit -m "release: vX.Y.Z"
 ```
