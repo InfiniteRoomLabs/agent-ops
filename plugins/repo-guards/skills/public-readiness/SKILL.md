@@ -84,21 +84,22 @@ done
 git log --all --format='%H %s%n%b' | grep -in "<LEAK_STRING>"
 ```
 
-Fix the working tree first (replace each leak with a placeholder like `<HOMELAB_IP>`, `<your-infra-repo>`). Delete environment-specific hooks/scripts that only work on the author's machine -- they leak paths and are dead weight for everyone else. Then proceed to the history scrub (Step 5) if any leak appeared in a past commit.
+Fix the working tree first (replace each leak with a placeholder like `<INTERNAL_IP>`, `<your-infra-repo>`). Delete environment-specific hooks/scripts that only work on the author's machine -- they leak paths and are dead weight for everyone else. Then proceed to the history scrub (Step 5) if any leak appeared in a past commit.
 
 ## Step 2: License
 
 - A repo with **no LICENSE file is all-rights-reserved** by default -- nobody may legally use it. GitHub shows "No license".
-- Add a `LICENSE` (MIT is the safe default for a showcase; Apache-2.0 if you want explicit patent/attribution terms).
+- If the repo has a license, keep it. If it has none, the owner chooses: ask, and do not pick one for them. The two common permissive ones: MIT is short and has no patent grant; Apache-2.0 adds an explicit patent grant and attribution terms.
 - Fix the README's license section to match -- a section saying "Private / internal use" actively contradicts an open-source release.
 - If the project vendors third-party code, add attribution (NOTICES) for it.
 
 ## Step 3: OSS health
 
-Delegate the community-standards sweep to the `agency:engineering:oss-health-checker` agent if the `agency` plugin is enabled. Otherwise check these yourself:
+Check the community standards. For each: is it there, and is it more than a stub?
 
 - `LICENSE` (Step 2), `README` (what it is, install, quick start, license, contributing link)
-- `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue + PR templates
+- `CONTRIBUTING.md` (how to set up, test and submit a change), `CODE_OF_CONDUCT.md`, `SECURITY.md` (how to report a vulnerability in private), issue + PR templates
+- A changelog, if the repo makes releases
 - `.gitignore` keeps secrets, `.env`, agent dirs, and build artifacts out
 - **CI actually runs the tests** -- a workflow that builds but never runs `pytest`/`jest` is a promise with no enforcement
 - No internal-only directories committed without explanation
@@ -123,7 +124,7 @@ Verify described structure, commands, and skills exist; verify any "discovers X 
 # 1. Commit the working-tree fixes first (filter-repo needs a clean tree).
 # 2. Write a replacement map (one per line, old==>new):
 cat > /tmp/redactions.txt <<'EOF'
-100.101.102.103==><HOMELAB_IP>
+100.101.102.103==><INTERNAL_IP>
 internal.example.com==><your-internal-domain>
 chairman-jane==>on-call-human
 EOF
