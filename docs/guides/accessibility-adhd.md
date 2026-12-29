@@ -113,6 +113,7 @@ ADHD mode does **not** override:
 
 - Project conventions in CLAUDE.md files (other than communication style)
 - Safety constraints and tool permissions
+- A question, a confirmation or a stop that a skill or a process you chose asks for
 - Code quality standards or git discipline rules
 
 ## Migration from the 1.x Plugin

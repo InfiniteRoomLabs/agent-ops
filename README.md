@@ -1,6 +1,6 @@
 # Infinite Room Labs plugins for Claude Code
 
-Five Claude Code plugins that Infinite Room Labs uses for its own work: a small core, repository guards, development workflows, specialist agents, and homelab tooling. Install only the ones you want. No plugin needs another.
+Five Claude Code plugins that Infinite Room Labs uses for its own work: a small core, repository guards, development workflows, specialist agents, and homelab tooling. Install only the ones you want. No plugin needs another, and only `irl` knows about the others.
 
 > **Updating from 1.x?** Everything used to be in `agency`. After the update `agency` holds only the agents, and **the guard hooks stop running until you install `repo-guards`**. See [Moving from 1.x](#moving-from-1x).
 
@@ -8,11 +8,11 @@ Five Claude Code plugins that Infinite Room Labs uses for its own work: a small 
 
 | Plugin | What it is for | Where to enable it | Cost per session |
 |---|---|---|---|
-| `core` | A cost policy for choosing how, and on which model, to run work; an ADHD-friendly output style | Everywhere | about 130 tokens, plus about 160 for the policy text |
+| `core` | A cost policy for choosing how, and on which model, to run work; an ADHD-friendly output style | Everywhere | about 130 tokens, plus about 180 for the policy text |
 | `repo-guards` | Hooks that keep a repository releasable, and the skills to release it | In each repository that makes releases | about 385 tokens |
 | `workbench` | Development workflows: goal loop, audits, diagrams, architecture models, web UI automation | Where you want them, usually for your user | about 1,200 tokens |
 | `agency` | More than 150 specialist agents in 14 divisions | Only in repositories that use the agents | about 12,000 tokens |
-| `irl` | Tooling for the Infinite Room Labs homelab | On machines that reach that homelab; of little use elsewhere | about 530 tokens |
+| `irl` | Tooling for the Infinite Room Labs homelab | On machines that reach that homelab; of little use elsewhere | about 660 tokens |
 
 The costs are Claude Code's own estimates (`claude plugin details`) for what each session carries even when you use nothing from the plugin.
 
@@ -92,7 +92,7 @@ A part keeps its name and changes its prefix. `/new-goal-loop` still works; the 
 | `orchestration-cost-policy`, the `ADHD Accessibility` output style | `agency:` | `core:` |
 | `release-prep`, `manual-test`, `public-readiness`, `publish-package`, and the release guard hooks | `agency:` | `repo-guards:` |
 | `new-goal-loop`, `arch-sync`, `likec4-dsl`, `persona-forge`, `prompt-refiner`, `render-mermaid`, `tsdoc`, `dep-audit`, `web-ui-automation-survey`, `web-ui-automation-components` | `agency:` | `workbench:` |
-| `irl-beads`, `initialize-project-in-irl-beads`, `secrets-sync`, `project-onboard`, `tmux-session-capture`, the agent `engineering:beads-backfill-analyst`, and the beads guard hook | `agency:` | `irl:` |
+| `irl-beads`, `initialize-project-in-irl-beads`, `secrets-sync`, `project-onboard`, `tmux-session-capture`, the agents `engineering:beads-backfill-analyst` and `engineering:entropy`, and the beads guard hook | `agency:` | `irl:` |
 | `market-scan`, `trend-watch`, all other agents | `agency:` | `agency:` |
 
 `new-agent` is no longer shipped; it only made sense inside this repository. The [changelog](CHANGELOG.md) lists what 2.0 removed and what to use instead.
@@ -144,7 +144,7 @@ If a repository keeps its history in another file, name that file in `.version-g
 changelog: LOG.md
 ```
 
-changelog-guard then asks for that file instead of `CHANGELOG.md`, and never creates it for you.
+changelog-guard then asks for that file instead of `CHANGELOG.md`, and never creates it for you. `/release-prep` and `/manual-test` write to it too.
 
 The guards check what Claude does. **A command you type yourself with `!` is not checked.**
 
@@ -191,10 +191,12 @@ For general engineering workflows (architecture decisions, debugging, incident r
 | Skill or command | Purpose |
 |---|---|
 | `/irl-beads`, `/initialize-project-in-irl-beads` | Set up, repair and backfill beads issue tracking on the homelab |
-| `/project-onboard` | Set up a repository with Infinite Room Labs conventions |
+| `/irl-stack` | What runs on the homelab and where: namespace, dashboards, services, secrets flow, domains |
+| `/project-onboard` | Set up a repository with Infinite Room Labs conventions, using the other plugins |
 | `/secrets-sync` | Sync secrets from Bitwarden to Ansible Vault and Kubernetes |
 | `/tmux-session-capture` | Recover terminal context from tmux pane history |
 | Agent `engineering:beads-backfill-analyst` | Turns repository history into candidate issues; `/irl-beads` starts it |
+| Agent `engineering:entropy` | Syncs secrets and watches their age; `/secrets-sync` starts it |
 
 A hook guards the private issue database: `bd` commands that would push or export it into a repository are blocked, in Bash and in PowerShell. It too reads only the text of the command. The database is private, so it is stricter than the git guards: it blocks the command when it cannot run or cannot read its input, and it treats a directory it cannot read from the command as the project.
 
@@ -224,7 +226,7 @@ An agent's full name is `agency:<division>:<name>`:
 |---|---|
 | `core` | `ceo`, `reality-checker` |
 | `design` | `brand-guardian`, `image-prompt-engineer`, `inclusive-visuals-specialist`, `ui-designer`, `ux-architect`, `ux-researcher`, `visual-storyteller`, `whimsy-injector` |
-| `engineering` | `ai-cost-optimizer`, `ai-engineer`, `backend-architect`, `cicd-engineer`, `cicd-intern`, `code-reviewer`, `cto`, `data-engineer`, `database-optimizer`, `debugger`, `devops-manager`, `embedded-firmware-engineer`, `entropy`, `feishu-integration-developer`, `frontend-developer`, `git-workflow-master`, `incident-response-commander`, `infra-engineer`, `infra-intern`, `integration-engineer`, `mobile-app-builder`, `oss-health-checker`, `platform-engineer`, `rapid-prototyper`, `security-lead`, `senior-developer`, `solidity-smart-contract-engineer`, `technical-writer`, `threat-detection-engineer`, `vp-engineering`, `wechat-mini-program-developer` |
+| `engineering` | `ai-cost-optimizer`, `ai-engineer`, `backend-architect`, `cicd-engineer`, `cicd-intern`, `code-reviewer`, `cto`, `data-engineer`, `database-optimizer`, `debugger`, `devops-manager`, `embedded-firmware-engineer`, `feishu-integration-developer`, `frontend-developer`, `git-workflow-master`, `incident-response-commander`, `infra-engineer`, `infra-intern`, `integration-engineer`, `mobile-app-builder`, `oss-health-checker`, `platform-engineer`, `rapid-prototyper`, `security-lead`, `senior-developer`, `solidity-smart-contract-engineer`, `technical-writer`, `threat-detection-engineer`, `vp-engineering`, `wechat-mini-program-developer` |
 | `game-development` | `audio-engineer`, `designer`, `godot-gameplay-scripter`, `godot-multiplayer-engineer`, `godot-shader-developer`, `level-designer`, `narrative-designer`, `roblox-avatar-creator`, `roblox-experience-designer`, `roblox-systems-scripter`, `technical-artist`, `unity-architect`, `unity-editor-tool-developer`, `unity-multiplayer-engineer`, `unity-shader-graph-artist`, `unreal-multiplayer-architect`, `unreal-systems-engineer`, `unreal-technical-artist`, `unreal-world-builder` |
 | `marketing` | `app-store-optimizer`, `baidu-seo-specialist`, `bilibili-content-strategist`, `book-co-author`, `carousel-growth-engine`, `china-ecommerce-operator`, `content-creator`, `cross-border-ecommerce`, `douyin-strategist`, `growth-hacker`, `instagram-curator`, `kuaishou-strategist`, `linkedin-content-creator`, `livestream-commerce-coach`, `podcast-strategist`, `private-domain-operator`, `reddit-community-builder`, `seo-specialist`, `short-video-editing-coach`, `social-media-strategist`, `tiktok-strategist`, `twitter-engager`, `wechat-official-account`, `weibo-strategist`, `xiaohongshu-specialist`, `zhihu-strategist` |
 | `paid-media` | `auditor`, `creative-strategist`, `paid-social-strategist`, `ppc-strategist`, `programmatic-buyer`, `search-query-analyst`, `tracking-specialist` |

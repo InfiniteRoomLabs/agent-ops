@@ -5,7 +5,9 @@ paths:
 
 # Agents
 
-An agent is `plugins/agency/agents/<division>/<name>.md`, and its full name is `agency:<division>:<name>`. To add a division, add the folder; nothing else registers it. Every description costs tokens in each session, so no other plugin ships agents. The one exception is the backfill analyst in `irl`.
+An agent is `plugins/agency/agents/<division>/<name>.md`, and its full name is `agency:<division>:<name>`. To add a division, add the folder; nothing else registers it. Every description costs tokens in each session, so no other plugin ships agents. The two exceptions are in `irl`, because they only work with the homelab: the backfill analyst and Entropy.
+
+An agent in `agency` knows nothing about the homelab or about another plugin. It reads namespaces, addresses and services from the repository's `CLAUDE.md` and docs, or from its brief, and its commands use placeholders such as `<namespace>`. Facts about the homelab go in the `irl:irl-stack` skill.
 
 After adding, renaming or removing an agent, update the table in `README.md`. A test compares the two.
 

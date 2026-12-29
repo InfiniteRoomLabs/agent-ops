@@ -14,10 +14,10 @@ tags:
 
 | Plugin | Takes |
 |---|---|
-| `agency` | Every new agent, and skills that only make sense beside the agents |
+| `agency` | Every new agent that works in any repository, and skills that only make sense beside the agents |
 | `workbench` | A development workflow that is useful in many repositories. The default for a skill or command |
 | `repo-guards` | Hooks and skills for releasing a repository safely |
-| `irl` | Anything that needs the Infinite Room Labs homelab |
+| `irl` | Anything that needs or describes the Infinite Room Labs homelab, and anything that has to name the other plugins |
 | `core` | Nothing, unless the owner says so. It is on in every session everywhere, and it contains no Python |
 
 If it is unclear where something belongs, it does not go in `core`. A part only this repository needs goes in `.claude/skills/`, not in a plugin.
@@ -69,7 +69,9 @@ tags:
 - Add `disable-model-invocation: true` if it publishes, deletes, pushes or writes to a live system.
 - Add `allowed-tools` only for commands that are safe without a prompt, each spelled out: never bare `Bash`, `uv run *` or `git diff *`.
 - Write the path of a plugin file as `"${CLAUDE_PLUGIN_ROOT}/..."`, in quotes.
-- A plugin is installed as a copy of its own folder. Name no file outside it. If the part uses something from another plugin, give the full name (`repo-guards:release-prep`) and say what to do without it.
+- A plugin is installed as a copy of its own folder. Name no file outside it.
+- Outside `irl`, name no other plugin, and none of its skills or agents. Write what has to be done ("scan the history for secrets"), completely enough to do it without any other plugin. If a skill could help, say "if the session has a skill for this, use it".
+- Search the other plugins for the same idea. If one already has a rule for it (which license, which model, when to ask), do not write a second one that differs.
 - A Python script goes in the plugin's `scripts/` with its dependencies in a PEP 723 header, and needs `tests/test_{name}.py`.
 
 ## 4. Finish

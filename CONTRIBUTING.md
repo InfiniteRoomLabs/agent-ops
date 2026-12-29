@@ -63,7 +63,7 @@ Repeat the flag for more plugins, or pass the whole folder with `--plugin-dir pl
 
 This repository does not run its own guards by default. Loading `repo-guards` this way is how you get them while you work here.
 
-A plugin must work when only its own folder is copied, because that is how it is installed. Do not refer to files outside it, and do not depend on another plugin.
+A plugin must work when only its own folder is copied, because that is how it is installed. Do not refer to files outside it, and do not depend on another plugin. Only `irl` may name the other plugins; everywhere else, describe the job instead of naming the part that does it.
 
 Before you open a pull request:
 

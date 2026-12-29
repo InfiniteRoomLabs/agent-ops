@@ -10,13 +10,15 @@ Each lives in `plugins/<name>/` with its own manifest. `.claude-plugin/marketpla
 |---|---|
 | `core` | Cost policy, ADHD output style |
 | `repo-guards` | Release guard hooks, their scripts, release skills |
-| `irl` | Homelab tooling: beads, secrets, onboarding |
+| `irl` | Everything about the homelab: its facts, beads, secrets, onboarding |
 | `workbench` | Optional development skills |
 | `agency` | The agents, market-scan, trend-watch |
 
 - **If it is unclear where something belongs, it does not go in `core`.** `core` is on in every session everywhere, so it stays small and contains no Python.
 - Release guards go in `repo-guards` only: each repository chooses whether it wants them.
-- **A plugin is installed as a copy of its own folder.** Nothing in it may name a file outside it, and no plugin depends on another. If a part uses something from another plugin, give the full name (`repo-guards:release-prep`) and say what to do without it.
+- **A plugin is installed as a copy of its own folder.** Nothing in it may name a file outside it, and no plugin depends on another.
+- **Only `irl` names the other plugins or the homelab.** The other four must make sense alone, prompts included. Where one needs something another provides, its text names the job ("scan the history for secrets"), not the plugin, skill or agent; Claude finds a matching skill by its description. `tests/test_plugin_boundaries.py` checks names. It cannot check meaning: two rules that contradict each other in different plugins are a tie too.
+- Each shared idea has one owner. The repository decides its changelog file, commit rules and license; a process the user runs decides its models and reviews.
 - Parts that only this repository needs go in `.claude/skills/` and `.claude/rules/`, not in a plugin.
 
 ## Before you change something

@@ -52,6 +52,8 @@ for target in . plugins/*/; do claude plugin validate --strict "$target" || brea
     for it.
   - `test_self_contained.py`: no plugin names a file outside its folder, and each script
     starts from a copy of its plugin alone.
+  - `test_plugin_boundaries.py`: no plugin but `irl` names another plugin, its skills or the
+    homelab.
   - `test_references.py`: links, full names such as `agency:market-scan`, and the tables in
     `README.md`.
 - `test_review_gate.py` runs the `workbench` workflow in Node with stand-in agents. Without
