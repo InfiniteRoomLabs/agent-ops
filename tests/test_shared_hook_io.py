@@ -13,15 +13,18 @@ def _stdin(monkeypatch: pytest.MonkeyPatch, data: bytes, encoding: str = "utf-8"
     monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(data), encoding=encoding))
 
 
-def test_reads_command_and_cwd(monkeypatch: pytest.MonkeyPatch) -> None:
-    payload = {"tool_name": "PowerShell", "tool_input": {"command": "git log"}, "cwd": "/repo"}
+@pytest.mark.parametrize("tool,powershell", [("PowerShell", True), ("Bash", False)])
+def test_reads_command_cwd_and_shell(
+    monkeypatch: pytest.MonkeyPatch, tool: str, powershell: bool
+) -> None:
+    payload = {"tool_name": tool, "tool_input": {"command": "git log"}, "cwd": "/repo"}
     _stdin(monkeypatch, json.dumps(payload).encode())
-    assert read_shell_call() == ("git log", "/repo")
+    assert read_shell_call() == ("git log", "/repo", powershell)
 
 
 def test_missing_fields_default_to_empty(monkeypatch: pytest.MonkeyPatch) -> None:
     _stdin(monkeypatch, b"{}")
-    assert read_shell_call() == ("", "")
+    assert read_shell_call() == ("", "", False)
 
 
 def test_payload_is_utf8_whatever_the_console_code_page(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -30,12 +33,12 @@ def test_payload_is_utf8_whatever_the_console_code_page(monkeypatch: pytest.Monk
     command = "git commit -m '" + chr(0x201C) + "x" + chr(0x201D) + "'"
     data = json.dumps({"tool_input": {"command": command}}, ensure_ascii=False).encode("utf-8")
     _stdin(monkeypatch, data, encoding="cp1252")
-    assert read_shell_call() == (command, "")
+    assert read_shell_call() == (command, "", False)
 
 
 def test_accepts_a_text_only_stdin(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("sys.stdin", io.StringIO('{"tool_input": {"command": "ls"}}'))
-    assert read_shell_call() == ("ls", "")
+    assert read_shell_call() == ("ls", "", False)
 
 
 @pytest.mark.parametrize(

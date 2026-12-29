@@ -490,6 +490,13 @@ def test_hook_judges_a_tag_in_the_repo_named_by_dash_c(
     assert "Tag v9.9.9 does not match package.json version 1.0.0" in err
 
 
+def test_hook_says_when_it_cannot_read_the_repo(repo_with_manifest: Path, fire) -> None:
+    """Judged in the session repo, this tag would be refused."""
+    code, out, err = fire('git -C "$AGENT_OPS_UNSET" tag v9.9.9', repo_with_manifest)
+    assert (code, err) == (0, "")
+    assert _context(out).startswith("[version-guard] Not checked:")
+
+
 def test_hook_malformed_payload_does_not_block(monkeypatch: pytest.MonkeyPatch) -> None:
     """An uncaught error exits 1, which Claude Code treats as non-blocking."""
     monkeypatch.setattr("sys.stdin", io.StringIO("not json"))
@@ -640,6 +647,8 @@ def test_hook_semicolon_hop_also_judges_session_repo(
         ("conventional", ["2.0.0-rc.1"], "feat: x", "2.0.0-rc.2", True),
         ("conventional", ["2.0.0-rc.1"], "feat: x", "2.0.0", True),
         ("conventional", ["2.0.0-rc.1"], "feat: x", "2.0.0-rc.1", False),
+        # Nothing calls for a new version, but this one is older than the tag.
+        ("conventional", ["2.0.0-rc.2"], "chore: x", "2.0.0-rc.1", False),
     ],
 )
 def test_release_commit_with_a_pre_release_version(

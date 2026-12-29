@@ -22,7 +22,7 @@ each plugin, with a pinned Claude Code version. Run that locally after changing 
 or a `hooks.json`:
 
 ```bash
-for target in . plugins/*/; do claude plugin validate --strict "$target"; done
+for target in . plugins/*/; do claude plugin validate --strict "$target" || break; done
 ```
 
 ## Layout & conventions

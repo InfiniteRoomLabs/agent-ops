@@ -386,6 +386,7 @@ def test_self_staging_detects_global_options(form: str) -> None:
         "git -c alias.x=commit status",
         "git --no-pager log --grep commit",
         "git log -p commit",
+        "git commit-graph write",
     ],
 )
 def test_runs_ignores_option_values_and_arguments(command: str) -> None:
@@ -412,7 +413,8 @@ def test_self_staging_checks_every_commit_in_the_command() -> None:
 
 
 def test_skeleton_replaces_quoted_text_with_a_placeholder() -> None:
-    assert shell_command_skeleton('git -C "my dir" log') == "git -C _ log"
+    """One word, of the same length, so offsets still point into the command."""
+    assert shell_command_skeleton('git -C "my dir" log') == "git -C ________ log"
 
 
 def test_skeleton_apostrophe_in_a_message_does_not_swallow_later_commands() -> None:
@@ -424,9 +426,63 @@ def test_skeleton_apostrophe_in_a_message_does_not_swallow_later_commands() -> N
 def test_skeleton_strips_powershell_here_string() -> None:
     """A here-string body may hold unmatched quotes and command-like text."""
     command = f"{_COMMIT} -m @'\ndon't {_ADD} it\n'@; git push origin 'main'"
+    assert runs_git_command(command, "commit", True) is True
+    assert runs_git_command(command, "push", True) is True
+    assert is_combined_add_commit(command, True) is False
+
+
+_BASH, _POWERSHELL = False, True
+
+
+@pytest.mark.parametrize(
+    "powershell,command",
+    [
+        (_BASH, 'bd close a --reason "see \\"PR #12\\"" && {c} -m "x"'),
+        (_BASH, 'bd close a --reason "say \\"don\'t\\" x" && {c} -m "it\'s"'),
+        (_BASH, "echo it\\'s && {c} -m 'x'"),
+        (_BASH, 'echo 5\\" && {c} -m "x"'),
+        (_POWERSHELL, 'Write-Host "see `"PR #12`""; {c} -m "x"'),
+        (_POWERSHELL, "Write-Host \"say `\"don't`\" x\"; {c} -m \"it's\""),
+        (_POWERSHELL, "Write-Host it`'s; {c} -m 'x'"),
+        (_POWERSHELL, 'Set-Location "C:\\my dir\\"; {c} -m "x"'),  # \ does not escape
+        (_POWERSHELL, "git -C C:\\srv\\repo\\ commit -m x"),
+        (_POWERSHELL, "<# don't #> {c} -m 'x'"),
+        (_POWERSHELL, "<#\n don't\n#>\n{c} -m 'x'"),
+    ],
+)
+def test_runs_uses_the_quoting_of_the_shell(powershell: bool, command: str) -> None:
+    """An escaped quote does not end the string, and what follows it is
+    neither a comment nor the start of another string."""
+    assert runs_git_command(command.format(c=_COMMIT), "commit", powershell) is True
+
+
+@pytest.mark.parametrize(
+    "powershell,command",
+    [
+        (_BASH, 'echo "run \\"{c}\\" now"'),
+        (_POWERSHELL, 'Write-Host "run `"{c}`" now"'),
+        (_POWERSHELL, "<# {c} #>"),
+    ],
+)
+def test_runs_ignores_escaped_quotes_around_a_command(powershell: bool, command: str) -> None:
+    assert runs_git_command(command.format(c=_COMMIT), "commit", powershell) is False
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cat <<'EOF' | git commit -F -\nmsg\nEOF",
+        "cat > f <<EOF && git commit -m x\nbody\nEOF",
+    ],
+)
+def test_runs_detects_command_after_a_heredoc_tag(command: str) -> None:
+    """Only the following lines are the heredoc; its first line goes on."""
     assert runs_git_command(command, "commit") is True
-    assert runs_git_command(command, "push") is True
-    assert is_combined_add_commit(command) is False
+
+
+@pytest.mark.parametrize("option", ["--help", "--version"])
+def test_runs_ignores_options_that_run_nothing(option: str) -> None:
+    assert runs_git_command(f"git {option} commit", "commit") is False
 
 
 def test_skeleton_apostrophe_in_a_comment_does_not_swallow_later_commands() -> None:
@@ -439,12 +495,25 @@ def test_skeleton_ignores_commands_in_a_comment() -> None:
     assert is_self_staging_commit(f"{_COMMIT} -m fix#1 -a") is True  # not a comment
 
 
-@pytest.mark.parametrize("mark", ["\\", "`"])  # Bash, PowerShell
+@pytest.mark.parametrize("powershell,mark", [(_BASH, "\\"), (_POWERSHELL, "`")])
 @pytest.mark.parametrize("newline", ["\n", "\r\n"])
-def test_runs_detects_command_on_a_continued_line(mark: str, newline: str) -> None:
+def test_runs_detects_command_on_a_continued_line(
+    powershell: bool, mark: str, newline: str
+) -> None:
     command = f'git -C "/srv/my repo" {mark}{newline}  commit {mark}{newline}  -am x'
-    assert runs_git_command(command, "commit") is True
-    assert is_self_staging_commit(command) is True
+    assert runs_git_command(command, "commit", powershell) is True
+    assert is_self_staging_commit(command, powershell) is True
+
+
+def test_self_staging_stops_at_the_end_of_the_line() -> None:
+    """Another command's --all, on the next line, is not the commit's."""
+    assert is_self_staging_commit(f"{_COMMIT} -m x\ngit log --all") is False
+
+
+def test_candidates_backtick_before_a_newline_is_no_continuation_in_bash(two_dirs) -> None:
+    base, target = two_dirs
+    command = f"x=`date`\ncd {target}\n{_COMMIT} -m x"
+    assert candidate_cwds(command, base, "commit") == [target, base]
 
 
 def test_candidates_continued_line_keeps_the_hop_certain(two_dirs) -> None:
@@ -549,9 +618,9 @@ def test_candidates_nested_pushd(two_dirs) -> None:
         'git -C "{t}" commit',
         "git -p -C {t} commit",
         'git -c "user.name=A B" -C {t} commit',
-        "git --work-tree={t} commit",
         "git --git-dir={t}/.git commit",
         'git --git-dir "{t}/.git" commit',
+        "git --git-dir={t}/.git --work-tree=. commit",
     ],
 )
 def test_candidates_directory_options(two_dirs, form: str) -> None:
@@ -559,6 +628,123 @@ def test_candidates_directory_options(two_dirs, form: str) -> None:
     command = form.format(t=target) + " -m x"
     assert candidate_cwds(command, base) == [target]
     assert candidate_cwds(command, base, "commit") == [target]
+
+
+def test_candidates_work_tree_alone_does_not_change_the_repo(two_dirs) -> None:
+    base, target = two_dirs
+    assert candidate_cwds(f"git --work-tree={target} commit", base, "commit") == [base]
+
+
+def test_candidates_backslash_escaped_space(two_dirs) -> None:
+    base, _ = two_dirs
+    (base / "my repo").mkdir()
+    assert candidate_cwds("git -C my\\ repo commit", base, "commit") == [base / "my repo"]
+    assert candidate_cwds("cd my\\ repo && git commit", base, "commit") == [base / "my repo"]
+
+
+@pytest.mark.parametrize(
+    "powershell,form",
+    [
+        (_BASH, 'WT={t}; git -C "$WT" commit'),
+        (_BASH, "WT='{t}' && git -C ${{WT}} commit"),
+        (_BASH, 'export WT="{t}"\ngit -C "$WT" commit'),
+        (_BASH, "WT=/nowhere; WT={t}; git -C $WT commit"),
+        (_BASH, 'for r in {t}; do git -C "$r" commit; done'),
+        (_BASH, 'WT={t}; cd "$WT" && git commit'),
+        (_POWERSHELL, "$wt = '{t}'; git -C $wt commit"),
+        (_POWERSHELL, '$wt="{t}"\ngit -C "$WT" commit'),  # names ignore case
+        (_POWERSHELL, "$wt = '{t}'; Set-Location $wt && git commit"),
+    ],
+)
+def test_candidates_variable_assigned_in_the_command(two_dirs, powershell: bool, form: str) -> None:
+    base, target = two_dirs
+    command = form.format(t=target.as_posix())
+    assert candidate_cwds(command, base, "commit", powershell) == [target]
+
+
+def test_candidates_variable_with_a_suffix(two_dirs) -> None:
+    base, target = two_dirs
+    root = target.parent.as_posix()
+    assert candidate_cwds(f'R={root}; git -C "$R/other" commit', base, "commit") == [target]
+    assert candidate_cwds(f"A={root}; B=$A/other; git -C $B commit", base, "commit") == [target]
+
+
+@pytest.mark.parametrize(
+    "powershell,command",
+    [
+        (_BASH, 'git -C "$AGENT_OPS_UNSET" commit'),
+        (_BASH, "WT=$(mktemp -d); git -C $WT commit"),
+        (_BASH, "for r in a b; do git -C $r commit; done"),
+        (_BASH, "git -C $WT commit; WT=."),  # assigned too late
+        (_BASH, "git -C /no/such/directory commit"),
+        (_BASH, "git --git-dir=/srv/dotfiles commit"),
+        (_POWERSHELL, "git -C (Join-Path $a b) commit"),
+        (_POWERSHELL, "$wt = '.'; $wt = Get-Worktree x; git -C $wt commit"),
+    ],
+)
+def test_candidates_unreadable_directory_is_none(two_dirs, powershell: bool, command: str) -> None:
+    """Not the session repository: the commit does not land there."""
+    base, _ = two_dirs
+    (base / "a").mkdir()
+    assert runs_git_command(command, "commit", powershell) is True
+    assert candidate_cwds(command, base, "commit", powershell) == [None]
+    assert resolve_repo_roots(command, base, "commit", powershell) == [None]
+
+
+@pytest.mark.parametrize(
+    "here",
+    ["$(git rev-parse --show-toplevel)", "$(pwd)", "$PWD", "${PWD}", "`pwd`", "(Get-Location)"],
+)
+def test_candidates_spellings_of_the_current_directory(two_dirs, monkeypatch, here: str) -> None:
+    base, target = two_dirs
+    monkeypatch.setenv("PWD", str(base.parent))  # where Claude Code was started
+    powershell = here.startswith("(")
+    assert candidate_cwds(f"git -C {here} commit", base, "commit", powershell) == [base]
+    assert candidate_cwds(f"cd {target} && git -C {here} commit", base, "commit", powershell) == [target]
+
+
+@pytest.mark.parametrize("home", ["$HOME", "${HOME}", "~"])
+def test_candidates_home_without_a_home_variable(two_dirs, monkeypatch, home: str) -> None:
+    """The shells always know $HOME; on Windows the hook's environment may not."""
+    base, target = two_dirs
+    monkeypatch.setenv("USERPROFILE", str(target.parent))
+    if os.name == "nt":
+        monkeypatch.delenv("HOME", raising=False)
+    else:
+        monkeypatch.setenv("HOME", str(target.parent))
+    assert candidate_cwds(f"git -C {home}/other commit", base, "commit") == [target]
+
+
+def test_candidates_current_directory_kept_in_a_variable(two_dirs) -> None:
+    base, target = two_dirs
+    root = "ROOT=$(git rev-parse --show-toplevel)"
+    assert candidate_cwds(f'{root}; git -C "$ROOT" commit', base, "commit") == [base]
+    # After a hop it is not known which directory the variable holds.
+    command = f'cd {target} && {root} && git -C "$ROOT" commit'
+    assert candidate_cwds(command, base, "commit") == [None]
+
+
+@pytest.mark.parametrize(
+    "powershell,form",
+    [
+        (_POWERSHELL, "Set-Location -ErrorAction Stop '{t}'; git commit"),
+        (_POWERSHELL, "if (Test-Path x) {{ Set-Location '{t}' }}; git commit"),
+        (_POWERSHELL, "try {{ Set-Location '{t}'; git commit }} finally {{ Pop-Location }}"),
+        (_BASH, "if true; then cd {t}; git commit; fi"),
+    ],
+)
+def test_candidates_hop_behind_a_flag_or_keyword(two_dirs, powershell: bool, form: str) -> None:
+    base, target = two_dirs
+    command = form.format(t=target)
+    assert candidate_cwds(command, base, "commit", powershell) == [target, base]
+
+
+def test_candidates_arguments_of_a_computed_hop_are_not_its_target(two_dirs) -> None:
+    """The hop is ignored, like any hop the hook cannot read. It must not go
+    to the first directory named inside the parentheses."""
+    base, target = two_dirs
+    command = f"Set-Location (Join-Path '{target.parent}' 'other'); git commit"
+    assert candidate_cwds(command, base, "commit", _POWERSHELL) == [base]
 
 
 def test_candidates_repeated_dash_c_chains(two_dirs) -> None:

@@ -19,9 +19,11 @@ Version 2.0.0, now a release candidate. One plugin became five, and what Claude 
 
 **After the update, the guard hooks do not run until you install `repo-guards`.** `agency` keeps only the agents, `market-scan` and `trend-watch`.
 
+Keep this order, so that no repository is without guards in between. If auto-update is on for this marketplace, `agency` may update itself before you start; your repositories then have no guards until you finish step 2.
+
 1. Refresh the marketplace (`claude plugin marketplace update infinite-room-labs`), then install what you want: `claude plugin install core@infinite-room-labs`, and the same for `workbench` or `irl`.
-2. In each repository that relied on the guards, replace `agency@infinite-room-labs` with `repo-guards@infinite-room-labs` in `.claude/settings.json`, and run `claude plugin install repo-guards@infinite-room-labs --scope project` there.
-3. If you do not use the agents, run `claude plugin uninstall agency@infinite-room-labs`. They cost about 12,000 tokens in every session.
+2. In each repository that relied on the guards, add `"repo-guards@infinite-room-labs": true` under `enabledPlugins` in `.claude/settings.json`, and run `claude plugin install repo-guards@infinite-room-labs --scope project` there. Remove the `agency` line only where you do not use the agents.
+3. Update `agency`: `claude plugin update agency@infinite-room-labs --scope user`, and with `--scope project` in each clone where you installed it for the project. Until then 1.x stays installed and every guard runs twice. If you do not use the agents, run `claude plugin uninstall agency@infinite-room-labs` instead, with the same scopes; without `--scope` it acts on your user only. The agents cost about 12,000 tokens in every session. Then start a new session.
 4. Change `"outputStyle": "agency:ADHD Accessibility"` to `"core:ADHD Accessibility"`. The old name silently gives you the default style.
 5. Replace the old prefix in your own `CLAUDE.md` files, scripts and permission rules. The README has the full table.
 6. If you use worktrees, set `"worktree": {"baseRef": "head"}` in `.claude/settings.json` to keep starting them from your local `HEAD`, and add `.claude/worktrees/` to `.gitignore`. Claude Code's own worktrees start from the remote default branch. `new-goal-loop` and `project-onboard` now write the setting.
@@ -72,7 +74,7 @@ Claude Code now does most of this itself. Use instead:
 - **`publish-package`, `release-prep`, `secrets-sync` and `project-onboard` run only when you type them** (`disable-model-invocation`). Asking in plain words no longer starts them.
 - **More goes through the normal permission prompt.** `publish-package` pre-approves read-only checks only, so publish, tag and push ask first. `render-mermaid` and `/initialize-project-in-irl-beads` pre-approve their own script, not all of Bash or everything run through `uv`. `arch-sync` and `irl-beads` pre-approve named commands only, so beads writes and setup now prompt.
 - **Every agent's tool list names only tools an agent can use.** Ten names that did nothing (`LS`, `EnterPlanMode`, `ExitPlanMode`, `TaskOutput`, `TeamCreate`, `TeamDelete`, `TaskCreate`, `TaskGet`, `TaskUpdate`, `TaskList`) are gone. `code-reviewer`, `security-lead`, `reality-checker` and the testing agents gain Bash and Skill, so a reviewer can run `git diff` and a tester can run a test. All of those except `test-strategist` and `qa-triage-lead` no longer have the Agent tool.
-- The beads guard blocks the command when it cannot run (`onFailure`, Claude Code 2.1.295), because it protects a private database. Its timeout is 15 seconds instead of 5.
+- The beads guard blocks the command when it cannot run (`onFailure`, Claude Code 2.1.295) or cannot read its input, because it protects a private database. Its timeout is 15 seconds instead of 5.
 - `teammate-gate` checks only the encoding of the Markdown a teammate wrote. Its checks for `.env` files and agent directories and its TaskCompleted hook are gone, and the `teammate_checks` names `env_files` and `agent_dirs` are ignored. The stop they asked for did not stop anything, and it hid the encoding check. `commit_guard` still blocks a staged `.env`.
 
 ### Added
@@ -83,7 +85,7 @@ Claude Code now does most of this itself. Use instead:
 - `CONTRIBUTING.md` explains how to run a plugin from your working tree with `claude --plugin-dir`.
 
 ### Changed
-- **Unrelated tool calls start no hook process.** The guards on Bash, PowerShell, Edit and Write now have `if` filters, so a command without git, or an edit to an ordinary file, no longer waits for them. Needs Claude Code 2.1.85; the PowerShell form needs 2.1.147. Older versions ignore the filter and run the hooks as before.
+- **Unrelated tool calls start no hook process.** The guards on Bash, PowerShell, Edit and Write now have `if` filters, so a command that does not mention `git` or `bd`, or an edit to an ordinary file, no longer waits for them. Needs Claude Code 2.1.85; the PowerShell form needs 2.1.147. Older versions ignore the filter and run the hooks as before.
 - `changelog-guard`, `version_guard` and `commit_guard` start faster: they no longer import pydantic and typer, and load YAML and semver support only when a repository needs it. Their commands, options and exit codes are the same.
 - Advice on allowed calls now reaches Claude, as `additionalContext`: the warning after `git add` of a path that is usually ignored (at most ten lines), version advice, and formatter results. Before, it went to stderr, which Claude never sees when a hook succeeds.
 - `version_guard` mentions missing version tags only on release commits, and no longer says "BLOCKED" when manifest versions disagree on a commit it allows.
@@ -114,14 +116,17 @@ Claude Code now does most of this itself. Use instead:
 - The goal-loop workflow plan no longer says plugins cannot ship workflows.
 - **A space in the install path no longer blocks every Bash, Edit and Write call.** Hooks start `uv` directly, without a shell that splits the path.
 - A lock-file edit or a commit whose text contains a character outside the Windows code page (a curly quote, for example) is now checked. The hook used to fail while reading its input, which let the call through.
+- A commit is no longer blocked as self-staging because the next line of the command holds `--all` or `-a`, and `git commit-graph` is not mistaken for a commit.
+- The beads guard no longer blocks a document or an issue text that only mentions a `bd` command in a heredoc.
 
 ### Security
-- **The git guards recognize global options before the subcommand**: `git -C <dir> commit`, `git -c k=v commit`, `git -p commit` and `git --no-pager commit` were not checked. The commit is judged in the repository its own `-C`, `--work-tree` or `--git-dir` names, not that of another git command on the same line.
+- **The git guards recognize global options before the subcommand**: `git -C <dir> commit`, `git -c k=v commit`, `git -p commit` and `git --no-pager commit` were not checked. The commit is judged in the repository its own `-C` or `--git-dir` names, not that of another git command on the same line. A variable set earlier in the command (`WT=<dir>; git -C "$WT" commit`) is filled in. When the directory still cannot be read, the command is allowed and Claude is told that it was not checked.
 - The guards follow `Set-Location`, `Push-Location`, `sl`, `chdir` and `pushd` like `cd`. The git guards also follow the way back: `popd`, `Pop-Location` and `cd -`.
 - `changelog-guard` checks the commit in `git commit ... && git push`; it looked only at the push.
-- An apostrophe in a double-quoted message or a comment no longer hides the commands after it from the git guards, and a subcommand on a continued line is recognized.
+- The git guards read quotes, escapes and comments by the rules of the shell that runs the command. An apostrophe or an escaped quote in a double-quoted message, or an apostrophe in a comment, no longer hides the commands after it. A subcommand on a continued line, or behind a heredoc tag (`cat <<EOF | git commit -F -`), is recognized.
 - The beads guard reads PowerShell commands by PowerShell's rules, where a backslash is part of the path. `Set-Location C:\path\repo; bd dolt push` and the `Push-Location` form got past it.
-- The beads guard checks the lines after a comment, and follows a `cd` behind a keyword (`if ...; then cd <dir>; ...`).
+- The beads guard finds a hop or a push inside `{...}`, behind a flag, a keyword, an assignment or a comment. A directory it cannot read, such as `Set-Location (Join-Path ...)` or `cd $(...)`, counts as the project.
+- The beads guard also starts for `bd.exe`.
 
 ## [agency-1.31.2] - 2026-11-30
 

@@ -6,42 +6,42 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(git *)",
+            "if": "Bash(*git *)",
             "command": "uv",
             "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/changelog-guard.py", "hook"],
             "timeout": 10
           },
           {
             "type": "command",
-            "if": "PowerShell(git *)",
+            "if": "PowerShell(*git *)",
             "command": "uv",
             "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/changelog-guard.py", "hook"],
             "timeout": 10
           },
           {
             "type": "command",
-            "if": "Bash(git *)",
+            "if": "Bash(*git *)",
             "command": "uv",
             "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/version_guard.py", "hook"],
             "timeout": 15
           },
           {
             "type": "command",
-            "if": "PowerShell(git *)",
+            "if": "PowerShell(*git *)",
             "command": "uv",
             "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/version_guard.py", "hook"],
             "timeout": 15
           },
           {
             "type": "command",
-            "if": "Bash(git *)",
+            "if": "Bash(*git *)",
             "command": "uv",
             "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/commit_guard.py", "pre"],
             "timeout": 10
           },
           {
             "type": "command",
-            "if": "PowerShell(git *)",
+            "if": "PowerShell(*git *)",
             "command": "uv",
             "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/commit_guard.py", "pre"],
             "timeout": 10
@@ -114,14 +114,14 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(git *)",
+            "if": "Bash(*git *)",
             "command": "uv",
             "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/commit_guard.py", "post"],
             "timeout": 10
           },
           {
             "type": "command",
-            "if": "PowerShell(git *)",
+            "if": "PowerShell(*git *)",
             "command": "uv",
             "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/commit_guard.py", "post"],
             "timeout": 10

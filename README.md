@@ -57,6 +57,8 @@ Commit this as `.claude/settings.json` in the repository, or merge it into the f
 }
 ```
 
+If the repository's `.gitignore` ignores `.claude/`, change that line to `.claude/*` and add `!.claude/settings.json` below it. Otherwise git never sees the file.
+
 These settings enable the plugins but do not install them. In each clone, run this once per plugin:
 
 ```bash
@@ -69,12 +71,17 @@ If you want the agents in a few repositories only, install `agency` with `--scop
 
 ## Moving from 1.x
 
+Keep this order: the old hooks run until step 4, so no repository is without guards in between. **If auto-update is on for this marketplace, `agency` may update itself before you start. Your repositories then have no guards until you finish step 3.**
+
 1. Refresh the marketplace: `claude plugin marketplace update infinite-room-labs`.
 2. Install the plugins you want: `claude plugin install core@infinite-room-labs`, and the same for `workbench` or `irl`.
-3. In each repository that relied on the guards, replace `agency@infinite-room-labs` with `repo-guards@infinite-room-labs` in `.claude/settings.json`, and install it there (see above).
-4. If you do not use the agents, remove them: `claude plugin uninstall agency@infinite-room-labs`.
-5. If you use the output style, change `"outputStyle": "agency:ADHD Accessibility"` to `"core:ADHD Accessibility"`. The old name falls back to the default style with no warning.
-6. Replace the old prefix where you wrote it yourself: `CLAUDE.md` files, scripts, and permission rules.
+3. In each repository that relied on the guards, add `"repo-guards@infinite-room-labs": true` under `enabledPlugins` in `.claude/settings.json`, and install it there: `claude plugin install repo-guards@infinite-room-labs --scope project`. Remove the `agency@infinite-room-labs` line only where you do not use the agents.
+4. Bring `agency` to 2.0. Until you do, 1.x stays installed and every guard runs twice.
+   - If you use the agents, run `claude plugin update agency@infinite-room-labs --scope user`. In each clone where you installed it for the project, run it with `--scope project`.
+   - If you do not, run `claude plugin uninstall agency@infinite-room-labs`. That removes it for your user only; in each clone where you installed it for the project, add `--scope project`.
+5. Start a new session. A running one keeps the old hooks.
+6. If you use the output style, change `"outputStyle": "agency:ADHD Accessibility"` to `"core:ADHD Accessibility"`. The old name falls back to the default style with no warning.
+7. Replace the old prefix where you wrote it yourself: `CLAUDE.md` files, scripts, and permission rules.
 
 A part keeps its name and changes its prefix. `/new-goal-loop` still works; the full name is now `workbench:new-goal-loop`.
 
@@ -129,7 +136,9 @@ To do without the cost policy, leave `core` out. It has no other switch.
 
 Enable this plugin per repository. In a repository on `main` without a `CHANGELOG.md`, changelog-guard writes an example file and blocks the commit, which you do not want everywhere.
 
-The guards cover the Bash and the PowerShell tool, and a call that does not concern them starts no process. They see what Claude Code recognizes as a `git` command: `/usr/bin/git`, `sudo git`, and a command inside `bash -c "..."` pass unchecked. Input a guard cannot read never blocks you.
+The git guards cover the Bash and the PowerShell tool. They start for a command that mentions `git`, and for one Claude Code cannot fully read, such as a command with `$(...)`; other calls start no process. Input a guard cannot read never blocks you.
+
+They read the text of the command, so they catch mistakes and are not a security boundary. They do not see a command that another program runs (`bash -c "..."`, `cmd /c`, `Start-Process`), `git.exe`, or a quoted subcommand (`git "commit"`), and they judge `(cd <dir> && git commit)` in the session's own directory. When the directory after `git -C` cannot be read from the command, they allow the command and tell Claude that it was not checked.
 
 version-guard finds common manifests by itself. For more than one version file or another tag prefix, add a `.version-guard.yaml`; [this repository's own](.version-guard.yaml) is an example.
 
@@ -164,7 +173,7 @@ For general engineering workflows (architecture decisions, debugging, incident r
 | `/tmux-session-capture` | Recover terminal context from tmux pane history |
 | Agent `engineering:beads-backfill-analyst` | Turns repository history into candidate issues; `/irl-beads` starts it |
 
-A hook guards the private issue database: `bd` commands that would push or export it into a repository are blocked. Unlike the guards above, this one also blocks the command when it cannot run, because the database is private.
+A hook guards the private issue database: `bd` commands that would push or export it into a repository are blocked, in Bash and in PowerShell. It too reads only the text of the command. Unlike the git guards, it blocks the command when it cannot run or cannot read its input, because the database is private.
 
 **Temporary: a dispatch log.** A second hook counts how often an agent is started without a `model`. For each call of the Agent tool it appends the date, the agent type and whether `model` was set to `dispatch-log.jsonl` in the plugin's data directory on your machine, and nothing else: no prompt, description, path or session id. It runs in the background and cannot block a call. After about a week of use the counts decide whether a hook should ask for `model`; then the log is removed. Print them from a clone of this repository:
 
