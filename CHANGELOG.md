@@ -9,12 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Version 2.0.0, now a release candidate. One plugin became five, and what Claude Code has since learned to do itself is gone.
 
-### Added
-
-- `workbench`: an experimental workflow, `/workbench:review-gate`, that runs the review gate of `new-goal-loop` from the same work orders. The manual lanes stay the default.
-- `irl`: a temporary dispatch log. It records the date, the agent type and whether `model` was set for each Agent call, in the plugin's data directory, and nothing else. `dispatch_log.py summary` prints the counts.
-- `workbench` and `agency`: eval cases for `claude plugin eval`.
-
 ### Upgrading from 1.x
 
 **After the update, the guard hooks do not run until you install `repo-guards`.** `agency` keeps only the agents, `market-scan` and `trend-watch`.
@@ -23,8 +17,8 @@ Keep this order, so that no repository is without guards in between. If auto-upd
 
 1. Refresh the marketplace (`claude plugin marketplace update infinite-room-labs`), then install what you want: `claude plugin install core@infinite-room-labs`, and the same for `workbench` or `irl`.
 2. In each repository that relied on the guards, add `"repo-guards@infinite-room-labs": true` under `enabledPlugins` in `.claude/settings.json`, and run `claude plugin install repo-guards@infinite-room-labs --scope project` there. Remove the `agency` line only where you do not use the agents.
-3. Update `agency`: `claude plugin update agency@infinite-room-labs --scope user`, and with `--scope project` in each clone where you installed it for the project. Until then 1.x stays installed and every guard runs twice. If you do not use the agents, run `claude plugin uninstall agency@infinite-room-labs` instead, with the same scopes; without `--scope` it acts on your user only. The agents cost about 12,000 tokens in every session. Then start a new session.
-4. Change `"outputStyle": "agency:ADHD Accessibility"` to `"core:ADHD Accessibility"`. The old name silently gives you the default style.
+3. Update `agency`: `claude plugin update agency@infinite-room-labs --scope user`, and with `--scope project` or `--scope local` in each clone where you installed it that way. Until then 1.x stays installed and every guard runs twice. If you do not use the agents, run `claude plugin uninstall agency@infinite-room-labs` instead, with the same scopes; without `--scope` it acts on your user only. The agents cost about 12,000 tokens in every session. Then start a new session.
+4. Change `"outputStyle": "agency:ADHD Accessibility"` to `"core:ADHD Accessibility"`. The old name silently gives you the default style. It may be in `~/.claude/settings.json` and in the `.claude/` settings of several repositories.
 5. Replace the old prefix in your own `CLAUDE.md` files, scripts and permission rules. The README has the full table.
 6. If you use worktrees, set `"worktree": {"baseRef": "head"}` in `.claude/settings.json` to keep starting them from your local `HEAD`, and add `.claude/worktrees/` to `.gitignore`. Claude Code's own worktrees start from the remote default branch. `new-goal-loop` and `project-onboard` now write the setting.
 7. Repositories set up by `new-goal-loop` keep the old text until you update it.
@@ -78,6 +72,9 @@ Claude Code now does most of this itself. Use instead:
 - `teammate-gate` checks only the encoding of the Markdown a teammate wrote. Its checks for `.env` files and agent directories and its TaskCompleted hook are gone, and the `teammate_checks` names `env_files` and `agent_dirs` are ignored. The stop they asked for did not stop anything, and it hid the encoding check. `commit_guard` still blocks a staged `.env`.
 
 ### Added
+- `workbench`: an experimental workflow, `/workbench:review-gate`, that runs the review gate of `new-goal-loop` from the same work orders. The manual lanes stay the default.
+- `irl`: a temporary dispatch log. It records the date, the agent type and whether `model` was set for each Agent call, in the plugin's data directory, and nothing else. `dispatch_log.py summary` prints the counts.
+- `workbench` and `agency`: eval cases for `claude plugin eval`.
 - The git and beads guards now also check commands run with the PowerShell tool.
 - `tools/set_version.py` writes one version into all five manifests, and `.version-guard.yaml` lists them.
 - CI runs `claude plugin validate --strict` on the marketplace file and on each plugin, with a pinned Claude Code version.
@@ -111,7 +108,10 @@ Claude Code now does most of this itself. Use instead:
 ### Fixed
 - `render-mermaid` works on Windows: it finds `npx.cmd`, says so when `npx` is missing, opens the result with the default viewer, and refuses a path that `cmd.exe` would interpret (`& | < > ^ % "`).
 - `version_guard` accepts pre-release versions. With conventional commits it called `2.0.0-rc.1` too low when the commits led to 2.0.0, and it took `2.0.0-rc.1` for a later tag than `2.0.0`.
-- `secrets-sync` says that `bw-sync.sh` comes from your own infrastructure repository. It and the backfill reference name their agents in full.
+- `version_guard` reads a quoted tag correctly. `git tag "v2.0.0"` was blocked as a mismatch, because the closing quote counted as part of the version.
+- `publish-package` stops when the registry already has the version, not when the version has a tag. `release-prep` makes that tag, so the two never got to a publish when used in order.
+- `secrets-sync` says that `bw-sync.sh` comes from your own infrastructure repository and finds the Bitwarden session itself; it and the Entropy agent looked for the session in a fixed file. It and the backfill reference name their agents in full.
+- `prompt-refiner` no longer claims to run as `/refine`; there is no such command.
 - `public-readiness` quotes the path of its script, so a space in the install path does not break it.
 - The goal-loop workflow plan no longer says plugins cannot ship workflows.
 - **A space in the install path no longer blocks every Bash, Edit and Write call.** Hooks start `uv` directly, without a shell that splits the path.

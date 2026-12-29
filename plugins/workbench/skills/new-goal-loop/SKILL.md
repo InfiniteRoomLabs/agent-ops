@@ -80,7 +80,7 @@ Copy from `templates/`, fill placeholders, commit before the first `/goal` run:
 
 This plugin also ships the gate as a workflow, `/workbench:review-gate`. It runs the same lanes from the same work orders, writes the same report files and uses the same verdict words: code review, simplification and security together, then QA alone. The manual lanes stay the default. Try the workflow on **one low-risk phase**, by replacing stage 3 of that phase's goal block only.
 
-Before the run, fill the per-phase placeholders in the four lane work orders (or write filled copies and point `workOrders` at them). **Commit the filled files** with the implementation: the QA lane fails a tree with anything uncommitted except lane reports. Then start the workflow with these `args`:
+Before the run, copy the four lane work orders from `docs/phases/_templates/` to `docs/phases/<n>/` and fill the per-phase placeholders in the copies. The templates stay as they are for the next phase. **Commit the filled copies** with the implementation: the QA lane fails a tree with anything uncommitted except lane reports. Then start the workflow with these `args`:
 
 ```json
 {
@@ -90,10 +90,10 @@ Before the run, fill the per-phase placeholders in the four lane work orders (or
   "head": "<commit under review>",
   "model": "<one tier above the implementer>",
   "workOrders": {
-    "code-review": "docs/phases/_templates/code-review.md",
-    "simplify": "docs/phases/_templates/simplify.md",
-    "security": "docs/phases/_templates/security.md",
-    "qa": "docs/phases/_templates/qa.md"
+    "code-review": "docs/phases/<n>/code-review.md",
+    "simplify": "docs/phases/<n>/simplify.md",
+    "security": "docs/phases/<n>/security.md",
+    "qa": "docs/phases/<n>/qa.md"
   }
 }
 ```

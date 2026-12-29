@@ -17,21 +17,21 @@ import dispatch_log as dl
 from plugin_layout import PLUGINS
 
 SCRIPT = PLUGINS["irl"] / "scripts" / "dispatch_log.py"
-SECRET = "SECRET-MARKER-7f3a"
+PRIVATE = "private text"
 
 
 def payload(**tool_input: Any) -> dict[str, Any]:
     """A PreToolUse payload for the Agent tool, with private text everywhere the
     log must not copy it from."""
     return {
-        "session_id": f"session-{SECRET}",
-        "transcript_path": f"/home/{SECRET}/transcript.jsonl",
-        "cwd": f"/home/{SECRET}/project",
+        "session_id": f"session-{PRIVATE}",
+        "transcript_path": f"/home/{PRIVATE}/transcript.jsonl",
+        "cwd": f"/home/{PRIVATE}/project",
         "hook_event_name": "PreToolUse",
         "tool_name": "Agent",
         "tool_input": {
-            "prompt": f"prompt {SECRET}",
-            "description": f"description {SECRET}",
+            "prompt": f"prompt {PRIVATE}",
+            "description": f"description {PRIVATE}",
             **tool_input,
         },
     }
@@ -64,9 +64,9 @@ class TestLog:
     def test_nothing_private_reaches_the_file(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
-        stdin = json.dumps(payload(subagent_type="general-purpose", name=SECRET)).encode()
+        stdin = json.dumps(payload(subagent_type="general-purpose", name=PRIVATE)).encode()
         assert hook(monkeypatch, tmp_path, stdin) == 0
-        assert SECRET not in (tmp_path / dl.LOG_NAME).read_text(encoding="utf-8")
+        assert PRIVATE not in (tmp_path / dl.LOG_NAME).read_text(encoding="utf-8")
         assert list(tmp_path.iterdir()) == [tmp_path / dl.LOG_NAME]
 
     @pytest.mark.parametrize(
@@ -75,11 +75,11 @@ class TestLog:
             ("agency:engineering:code-reviewer", "agency:engineering:code-reviewer"),
             (None, "(default)"),
             ("", "(default)"),
-            (f"/home/{SECRET}/agent", "(other)"),
-            (f"two\nlines {SECRET}", "(other)"),
+            (f"/home/{PRIVATE}/agent", "(other)"),
+            (f"two\nlines {PRIVATE}", "(other)"),
             ("x" * 200, "(other)"),
             (["a list"], "(other)"),
-            (f"please look at {SECRET}", "(other)"),
+            (f"please look at {PRIVATE}", "(other)"),
             ("two words", "(other)"),
         ],
     )

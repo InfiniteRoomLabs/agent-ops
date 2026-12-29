@@ -20,7 +20,7 @@ This skill runs only when the user types `/secrets-sync` (see Usage for the form
 
 If the separate `agency` plugin is enabled, hand the operation to its **Entropy** agent (`agency:engineering:entropy`). Otherwise do the steps below yourself, with these rules:
 
-- Load `BW_SESSION` from `~/.secrets/bw-session` if it is not set. If that file does not exist, stop and say that the vault is locked.
+- `bw-sync.sh` finds the Bitwarden session itself; do not look for it yourself. If it reports no valid session, stop and say that the vault is locked.
 - The health score is the percentage of managed secrets within their rotation policy.
 - Never write a plaintext secret to disk.
 
@@ -39,7 +39,7 @@ Run a full health check and sync to all targets.
 ```
 
 Steps:
-1. Check BW_SESSION
+1. Run `bw-sync.sh --check-rotation`; it also shows whether there is a valid session
 2. Report current health score and rotation status
 3. Run `bw-sync.sh --target both` (dry-run first, then apply on confirmation)
 4. Record the sync timestamp and result in `~/.claude/memory/entropy.md`
@@ -53,10 +53,9 @@ Audit rotation compliance without syncing. No writes to any target.
 ```
 
 Steps:
-1. Check BW_SESSION
-2. Run `bw-sync.sh --check-rotation`
-3. Report health score, overdue count, and approaching-window warnings
-4. List any anomalies (orphans, unknown-age secrets, policy violations)
+1. Run `bw-sync.sh --check-rotation`
+2. Report health score, overdue count, and approaching-window warnings
+3. List any anomalies (orphans, unknown-age secrets, policy violations)
 
 ### /secrets-sync rotate <service>
 

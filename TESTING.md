@@ -116,7 +116,9 @@ End-to-end checks that aren't automated yet. Run them by hand against throwaway 
 `/dev/shm` (tmpfs). Promote an entry to a pytest case once the blocker named below is
 gone.
 
-New manual tests use the `manual-test` skill's format (`tests/manual/MT-<nnn>-<slug>.md` plus a `.results` log); M1 below predates it and migrates at the next change to the guards.
+New manual tests use the `manual-test` skill's format (`tests/manual/MT-<nnn>-<slug>.md` plus a `.results` log). Every release needs a passed run of each; see `.claude/rules/release.md`.
+
+M1 below predates that format. The guards were reworked for 2.0 and M1 stayed here, with only the path of the script updated. It has no `.results` file, so the release step does not ask for it: run it by hand when `changelog-guard` or `git_ops.py` changed. It still has to move to `tests/manual/`.
 
 ### M1 - changelog-guard push protection (real repo + remote)
 

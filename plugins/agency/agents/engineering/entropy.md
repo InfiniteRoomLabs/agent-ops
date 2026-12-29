@@ -71,9 +71,9 @@ Read the memory file at session start. Write it at session end.
 
 ## Invocation Flow
 
-1. Check BW_SESSION. Load from `~/.secrets/bw-session` if not set. If the file does not exist, halt and report: "BW_SESSION not available. Cannot proceed without authenticated vault access."
-2. Read `~/.claude/memory/entropy.md` to load last known state.
-3. Run `bw-sync.sh --check-rotation` to get current rotation status.
+1. Read `~/.claude/memory/entropy.md` to load last known state.
+2. Run `bw-sync.sh --check-rotation` to get current rotation status. The script finds the Bitwarden session itself; do not look for it yourself.
+3. If the script reports no valid session, halt and report: "Vault is locked. Cannot proceed without authenticated vault access."
 4. Report current health score and any overdue or approaching-window secrets.
 5. Handle the specific request (sync, rotate, provision, or verify).
 6. Update memory file with new state.

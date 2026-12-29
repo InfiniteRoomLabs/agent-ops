@@ -28,7 +28,7 @@ The five plugins share one version. It is in their `plugin.json` files and nowhe
    uv run tools/set_version.py 2.1.0
    ```
 
-2. In `CHANGELOG.md`, turn `## [Unreleased]` into `## [2.1.0] - YYYY-MM-DD`. A pre-release may stay under `[Unreleased]`. A test fails when the heading is missing. (Headings before 2.0 have an `agency-` prefix; do not use it again.)
+2. In `CHANGELOG.md`, turn `## [Unreleased]` into `## [2.1.0] - YYYY-MM-DD`. A pre-release may stay under `[Unreleased]`. A test fails when the heading is missing. (Headings before 2.0 have an `agency-` prefix; do not use it again.) If the text below the heading calls the version a release candidate, take that sentence out of the final release.
 3. Run the checks:
 
    ```bash
@@ -36,8 +36,9 @@ The five plugins share one version. It is in their `plugin.json` files and nowhe
    for target in . plugins/*/; do claude plugin validate --strict "$target" || break; done
    ```
 
-4. Commit as `release: v2.1.0`, and merge to `main` by pull request.
-5. On the merged `main`, tag every plugin. The command tags whatever is checked out, so switch first. Use `--dry-run` in place of `--push` to see what it would do.
+4. Run the manual tests with the `repo-guards:manual-test` skill (load it with `claude --plugin-dir plugins/repo-guards`). Every `tests/manual/MT-*.md` needs a last line in its `.results` file with `result=PASS` or `result=SKIP` and this version. `release-prep` refuses a release without it. A test that fails or was not run stops the release.
+5. Commit as `release: v2.1.0`, with the `.results` files, and merge to `main` by pull request.
+6. On the merged `main`, tag every plugin. The command tags whatever is checked out, so switch first. Use `--dry-run` in place of `--push` to see what it would do.
 
    ```bash
    git switch main && git pull --ff-only &&

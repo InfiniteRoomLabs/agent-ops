@@ -64,15 +64,20 @@ Run the test suite for the detected ecosystem:
 
 If tests fail, stop immediately. Display the failure output and do not continue.
 
-### 2d. Version Bumped
+### 2d. Version Not Published Yet
 
-Read the current version from the manifest. Read the latest git tag:
+Read the current version from the manifest, and ask the registry whether it already has it:
 
-```
-git describe --tags --abbrev=0
-```
+| Registry | Check | Already there when |
+|----------|-------|--------------------|
+| npm | `npm view {package-name}@{version} version` | it prints the version |
+| crates.io | `cargo search {crate-name}` | it lists the crate at that version |
+| PyPI | fetch `https://pypi.org/pypi/{package-name}/{version}/json` | the page exists |
+| Packagist | fetch `https://repo.packagist.org/p2/{vendor}/{package}.json` | it lists the version |
 
-If the manifest version matches the latest tag, the version has NOT been bumped. Abort: "Version has not been bumped since the last release. Run release-prep first."
+If the registry already has the version, stop: "Version X.Y.Z is already published. Run release-prep first." On Packagist it can also mean that the pushed tag did the publishing; if the tag is from this release, go on with Step 5.
+
+Then read the latest tag with `git describe --tags --abbrev=0`. A tag for the current version is the normal state after release-prep, not a reason to stop. If the latest tag is another version, say so and ask whether to go on without release-prep.
 
 ## Step 3: Pre-Publish Checklist
 
@@ -161,7 +166,7 @@ Report success with the registry URL where the package can be found.
 ## Anti-Patterns
 
 - Do NOT publish if tests have not been run in this session. Always run them fresh.
-- Do NOT skip the version bump check. Publishing the same version twice will fail or cause confusion.
+- Do NOT skip the version check. Publishing the same version twice will fail or cause confusion.
 - Do NOT use `--force` flags on publish commands.
 - Do NOT publish from a dirty working directory.
 - Do NOT auto-publish without user confirmation at the final step.
