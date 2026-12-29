@@ -1,6 +1,6 @@
 ---
 name: web-ui-automation-survey
-description: "Use when asked to click through, map or document a web app's UI so it can be automated or tested: explores the live app read-only and writes an exhaustive Page → Component → Element survey report with selectors, routines and user stories."
+description: "Use when asked to click through, map or document a web app's UI so it can be automated or tested: explores the live app read-only and writes an exhaustive Page -> Component -> Element survey report with selectors, routines and user stories."
 tags:
   function: [engineering, research]
   scenario: [ui-automation, test-planning, app-discovery]
@@ -11,7 +11,7 @@ tags:
 
 Explore a live web app the person is signed into and write the report someone would need to automate it: every page, component and element with its selector, the routines an automation would run, and user stories. The report is written from what the app renders and ships, and it is the only deliverable. Turning it into code is the job of the `web-ui-automation-components` skill; mention that in one line at the end and do not start it unasked.
 
-The organising idea is **Page → (is comprised of) → Components → (are comprised of) → other Components + Elements**. A sidebar is a component, and each of its menu items is a component too, because an item carries state of its own (it is active, it has a notification badge with a count). Anything that repeats or carries state is a component with properties (what an automation reads) and actions (what it clicks). Model the state the app actually renders, nothing speculative.
+The organising idea is **Page -> (is comprised of) -> Components -> (are comprised of) -> other Components + Elements**. A sidebar is a component, and each of its menu items is a component too, because an item carries state of its own (it is active, it has a notification badge with a count). Anything that repeats or carries state is a component with properties (what an automation reads) and actions (what it clicks). Model the state the app actually renders, nothing speculative.
 
 The request usually names the app or the tab, and that is enough to begin. Ask first only if you cannot tell which app, tab or account role is meant.
 
@@ -63,7 +63,7 @@ The helpers change nothing in the account. They live in the page's memory, and `
 
 Call `__sv.hook()` first, then answer these before walking pages. They become §1 of the report and decide how every routine waits and selects.
 
-- **Framework and version**, and how to reach the router and client state from the page. Vue 3: the mount element (often `#app`) has `__vue_app__`, which gives `.version`, `.config.globalProperties.$router.getRoutes()` and `$pinia._s`, a Map of stores whose action names tell you what each button calls. Angular: the `[ng-version]` attribute; routes and state are not reachable in a production build, so use the bundle. React (17 and later): nodes carry `__reactFiber$…` and `__reactProps$…` keys; state is usually not reachable, so use the bundle and the network hook. A server-rendered multi-page app reloads on every navigation: reinstall the helpers on each page and expect no client router.
+- **Framework and version**, and how to reach the router and client state from the page. Vue 3: the mount element (often `#app`) has `__vue_app__`, which gives `.version`, `.config.globalProperties.$router.getRoutes()` and `$pinia._s`, a Map of stores whose action names tell you what each button calls. Angular: the `[ng-version]` attribute; routes and state are not reachable in a production build, so use the bundle. React (17 and later): nodes carry `__reactFiber$...` and `__reactProps$...` keys; state is usually not reachable, so use the bundle and the network hook. A server-rendered multi-page app reloads on every navigation: reinstall the helpers on each page and expect no client router.
 - **URL shape**: which segments are tenant, region or record ids. They become placeholders.
 - **Backend style**: REST, GraphQL, WebSocket subscriptions, and where live values come from.
 - **Stable hooks**: `data-testid` and its cousins, roles and `aria-*`, custom element tags, BEM classes. **Unstable**: auto-numbered ids (`mat-select-8`, `vs5__listbox`), hashed classes, utility classes. State the selector policy in the report.
@@ -102,7 +102,7 @@ Dumps are the main instrument. Take a screenshot only when the structure does no
 
 Everything marked Not exercised or do-not-visit still has to be described, and the shipped code has the answers.
 
-- **Bundle.** `__sv.scripts()`, load the main file (and the lazy route chunks it names), then search for: route config, endpoint paths, GraphQL operations (as text, or compiled: `operation:"mutation",name:{kind:"Name",value:"…"`), component names, the handler behind a risky button, dialog and toast copy, feature flags, table column definitions.
+- **Bundle.** `__sv.scripts()`, load the main file (and the lazy route chunks it names), then search for: route config, endpoint paths, GraphQL operations (as text, or compiled: `operation:"mutation",name:{kind:"Name",value:"..."`), component names, the handler behind a risky button, dialog and toast copy, feature flags, table column definitions.
 - **Translations.** If the app loads an i18n JSON file, fetch it. It holds the copy of every dialog, toast and empty state you did not trigger. It can be large, so filter by key prefix in the page before printing.
 
 When the survey is finished, reload the tab once so the network hook and the loaded source are gone.
@@ -122,26 +122,26 @@ When the survey is finished, reload the tab once so the network hook and the loa
 Write `{app}-automation-survey.md` from the notes. It is a Markdown file, not a doc, because it travels with the code built from it. Keep this structure; the components skill reads it by section and routine id.
 
 ```
-# {App} — UI Survey for Automation
+# {App} -- UI Survey for Automation
   Intro: date surveyed, URL shape with placeholders, what was and was not surveyed, how it was captured
   Conventions: placeholders; the evidence labels; selector policy
 ## 1. Platform facts that shape every automation routine     table: Topic | What was observed | Automation consequence
-## 2. The component model (Page → Components → Components + Elements)
+## 2. The component model (Page -> Components -> Components + Elements)
    2.1 Shell (tree)   2.2 Navigation (tree, menu-item property table, table of observed items)
-   2.3 Other shell components, if any   2.4 Shared primitives (a property table each: switch, select, table, dialog, toast, …)
+   2.3 Other shell components, if any   2.4 Shared primitives (a property table each: switch, select, table, dialog, toast, ...)
 ## 3. Pages, features, routines and user stories            3.0 Authentication (how sign-in works, how a dead session looks), then one subsection per page
 ## 4. Cross-cutting routines                                 generic routines, defined here; index of page routines; read-only vs write
 ## 5. Route table
 ## 6. API surface                                            endpoints with parameter names; operations; client state worth reading, if reachable
 ## 7. Feature inventory / coverage matrix                    Area | Feature | Route | Status | Side effect
 ## 8. Open items                                             everything Inferred that a first live run must confirm
-## Appendix A …                                              large schemas and option lists, when there are any
+## Appendix A ...                                              large schemas and option lists, when there are any
 ```
 
 Every page subsection has the same parts: a heading with route and evidence label, the tree, the properties, the APIs, the routines, notes when there is something to say, and the user stories. This invented example shows the depth expected:
 
 ````
-### 3.4 Invoices — `/{tenant}/billing/invoices` — Verified (download and pay Not exercised)
+### 3.4 Invoices -- `/{tenant}/billing/invoices` -- Verified (download and pay Not exercised)
 
 ```
 InvoicesPage  main[data-testid="invoices-page"]
@@ -153,17 +153,17 @@ InvoicesPage  main[data-testid="invoices-page"]
 │   └── InvoiceRow ×N    tbody tr[data-invoice-id]
 │       ├── number       td.col-number > a[href="/{tenant}/billing/invoices/{invoiceId}"]
 │       ├── status       td.col-status > span.badge                   (Open | Paid | Void)
-│       └── rowMenu      button[aria-label="Actions"]                 → menu: View, Download PDF (Not exercised), Pay (Not exercised)
-└── Paginator            nav[aria-label="Pagination"]                 (range label "1–10 of N"; Previous / Next)
+│       └── rowMenu      button[aria-label="Actions"]                 -> menu: View, Download PDF (Not exercised), Pay (Not exercised)
+└── Paginator            nav[aria-label="Pagination"]                 (range label "1-10 of N"; Previous / Next)
 ```
 
 Properties for an `Invoice`: `id` (row attribute), `number`, `date`, `amount`, `status`, `href`.
 
-APIs: `GET /api/{tenant}/invoices?status&q&page` → `{ total, items: [{ id, number, date, amount, status }] }`.
+APIs: `GET /api/{tenant}/invoices?status&q&page` -> `{ total, items: [{ id, number, date, amount, status }] }`.
 
 Routines
-- **R-INVOICES-LIST(status?)**: R-NAV-SIDEBAR(billing) → wait for `table[aria-label="Invoices"]` with `aria-busy="false"` → optionally R-SELECT(statusSelect, status) → read rows, following the paginator until the range label reaches N.
-- **R-INVOICE-PAY(number)** (write): row menu → Pay → dialog "Pay invoice?" → Confirm → expect toast "Payment submitted". Not exercised; copy from the translations.
+- **R-INVOICES-LIST(status?)**: R-NAV-SIDEBAR(billing) -> wait for `table[aria-label="Invoices"]` with `aria-busy="false"` -> optionally R-SELECT(statusSelect, status) -> read rows, following the paginator until the range label reaches N.
+- **R-INVOICE-PAY(number)** (write): row menu -> Pay -> dialog "Pay invoice?" -> Confirm -> expect toast "Payment submitted". Not exercised; copy from the translations.
 
 Notes: the table re-renders on every filter change (search is debounced by about 300 ms). Amounts are formatted per locale.
 
@@ -175,8 +175,8 @@ User stories
 
 Conventions:
 
-- **Trees**: one node per line as `Name   selector   (note)`. Components in PascalCase, elements in camelCase, `×N` for repeats, `→` for what an action triggers.
-- **Routines**: `R-{AREA}-{VERB}`. Each one reads navigate → wait signal → read or act → expected feedback, and is marked `(write)`, `(destructive)` or `(write, no dialog)` where it applies. Generic routines (navigate, select an option, read a table, expect a dialog, expect a toast) are defined once in §4; page routines are defined in §3 and indexed in §4, which also classifies every routine as read-only or write.
+- **Trees**: one node per line as `Name   selector   (note)`. Components in PascalCase, elements in camelCase, `×N` for repeats, `->` for what an action triggers.
+- **Routines**: `R-{AREA}-{VERB}`. Each one reads navigate -> wait signal -> read or act -> expected feedback, and is marked `(write)`, `(destructive)` or `(write, no dialog)` where it applies. Generic routines (navigate, select an option, read a table, expect a dialog, expect a toast) are defined once in §4; page routines are defined in §3 and indexed in §4, which also classifies every routine as read-only or write.
 - **User stories**: `US-{page}.{n}`, numbered per page, including the automation's own stories.
 - **Selectors** are plain CSS. Text matching happens in code, so no `:has-text()`. Use attribute selectors for ids containing dots, and scope ids that are duplicated.
 
@@ -202,7 +202,7 @@ Deliver the report file. Close with a few sentences: what was covered, the findi
   // Attributes whose values are structure, not content: safe to print even in structure-only mode.
   const STRUCT = /^(role|type|name|for|target|disabled|checked|data-testid|data-test|data-cy|data-qa|aria-(expanded|busy|checked|selected|current|hidden|disabled|haspopup|modal|sort|pressed|live|required|invalid))$/;
   const SKIP = ['SCRIPT', 'STYLE', 'NOSCRIPT', 'LINK', 'META'];
-  const cut = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s);
+  const cut = (s, n) => (s.length > n ? s.slice(0, n) + '...' : s);
 
   // URLs carry credentials, tokens and record ids. Keep the shape only: mask userinfo and mail/phone targets,
   // turn numeric, hex and uuid path segments into {id}, keep query parameter names without values, keep hash routes.
@@ -231,7 +231,7 @@ Deliver the report file. Close with a few sentences: what was covered, the findi
       let v = a.value;
       if (n === 'href' || n === 'src' || n === 'action') v = safeUrl(v);
       else if (SECRET.test(n) || opaque(v)) v = '***';
-      else if (quiet && v !== '' && !STRUCT.test(n)) v = '…';
+      else if (quiet && v !== '' && !STRUCT.test(n)) v = '...';
       attrs.push(v === '' ? n : n + '="' + cut(v, 80) + '"');
     }
     if (!quiet && typeof el.value === 'string' && el.value !== '' && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) {
@@ -255,10 +255,10 @@ Deliver the report file. Close with a few sentences: what was covered, the findi
     const kids = Array.from(host.children).concat(el.shadowRoot ? Array.from(el.children) : [])
       .filter((k) => !SKIP.includes(k.tagName.toUpperCase()));
     if (!kids.length) return s;
-    if (depth >= o.depth) return s + ' {…' + kids.length + ' children, ' + host.querySelectorAll('*').length + ' descendants}';
+    if (depth >= o.depth) return s + ' {...' + kids.length + ' children, ' + host.querySelectorAll('*').length + ' descendants}';
     let t = s;
     for (const k of kids.slice(0, o.max)) t += '\n' + ser(k, depth + 1, o);
-    return kids.length > o.max ? t + '\n' + pad + '  … +' + (kids.length - o.max) + ' more children' : t;
+    return kids.length > o.max ? t + '\n' + pad + '  ... +' + (kids.length - o.max) + ' more children' : t;
   }
 
   // Tool results are cut short, so everything goes to the console in parts headed "TAG# part1/3".
@@ -279,7 +279,7 @@ Deliver the report file. Close with a few sentences: what was covered, the findi
   // Structure without values: { id: 'number', items: [{ name: 'string' }, '×12'] }.
   function shape(v, d) {
     if (v === null || typeof v !== 'object') return v === null ? 'null' : typeof v;
-    if (d > 4) return '…';
+    if (d > 4) return '...';
     if (Array.isArray(v)) return v.length ? [shape(v[0], d + 1), '×' + v.length] : [];
     const r = {};
     for (const k of Object.keys(v).slice(0, 60)) r[k] = SECRET.test(k) ? '***' : shape(v[k], d + 1);
@@ -352,7 +352,7 @@ Deliver the report file. Close with a few sentences: what was covered, the findi
     const text = Array.from(seen).join('\n')
       .replace(/(["'`])((?:https?:\/\/|\.{0,2}\/)[^"'`\s]*\?[^"'`\s]*)/g, (all, q, url) => q + safeUrl(url))
       .replace(word, 'LOC');
-    return out(tag, (text || '(no match)') + (more ? '\n… stopped at 500 matches; narrow the pattern' : ''));
+    return out(tag, (text || '(no match)') + (more ? '\n... stopped at 500 matches; narrow the pattern' : ''));
   }
 
   Object.assign(sv, { dump, out, shape, hook, loaded, scripts, load, grep });

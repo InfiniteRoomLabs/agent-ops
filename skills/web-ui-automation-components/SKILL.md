@@ -13,7 +13,7 @@ Turn a survey report (the kind the `web-ui-automation-survey` skill writes) into
 
 "Ready to use" means: the folder compiles as it is under strict settings in an ESM or CommonJS project, `new Sidebar(page)` works on a Puppeteer `Page`, every selector traces back to the report, and anything the report only inferred says so in the code.
 
-The shape follows the report's own idea: **Page → (is comprised of) → Components → (are comprised of) → other Components + Elements**. A page is simply the top-level component of its route.
+The shape follows the report's own idea: **Page -> (is comprised of) -> Components -> (are comprised of) -> other Components + Elements**. A page is simply the top-level component of its route.
 
 After compaction, invoke this skill again: only the start of it is carried over.
 
@@ -69,7 +69,7 @@ The checks run in a scratch harness that is not delivered: a `package.json` with
 
 ## 5. Deliver
 
-Write a short `README.md`: which report the kit was built from, how to drop the folder in and construct a component (a few lines of code with made-up values), the writes switch, a table of report section → class → file, and the list of what is Inferred and should be confirmed on a first live run. Zip the folder and send it, or write it into the project folder if the person has pointed you at one.
+Write a short `README.md`: which report the kit was built from, how to drop the folder in and construct a component (a few lines of code with made-up values), the writes switch, a table of report section -> class -> file, and the list of what is Inferred and should be confirmed on a first live run. Zip the folder and send it, or write it into the project folder if the person has pointed you at one.
 
 Close with a few sentences: how many models, components and pages were built, what is Inferred, which checks ran (and whether the live count check did), and that the scratch fixture and smoke test can be included if wanted. No step-by-step recap.
 
@@ -345,7 +345,7 @@ export class InvoicesTable extends Component {
   }
 }
 
-/** Report §3.4 — a page is the top-level component of its route. */
+/** Report §3.4 -- a page is the top-level component of its route. */
 export class InvoicesPage extends Component {
   static readonly ROOT = 'main[data-testid="invoices-page"]';
   static readonly SEL = { table: 'table[aria-label="Invoices"]', search: 'input[name="q"]', payButton: 'button[data-action="pay"]' } as const;
@@ -370,7 +370,7 @@ export class InvoicesPage extends Component {
     await this.typeInto(InvoicesPage.SEL.search, text);
   }
 
-  /** R-INVOICE-PAY (WRITE): Pay → confirm the dialog → expect the toast. Inferred: not exercised during the survey. */
+  /** R-INVOICE-PAY (WRITE): Pay -> confirm the dialog -> expect the toast. Inferred: not exercised during the survey. */
   async pay(invoiceNumber: string): Promise<void> {
     this.assertWritesAllowed(`pay invoice ${invoiceNumber}`);
     await this.clickOn(InvoicesPage.SEL.payButton);
