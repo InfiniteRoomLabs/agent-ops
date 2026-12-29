@@ -20,19 +20,21 @@ _HEREDOC_RE = re.compile(
 # escaped character, a quoted span or a comment. Group 1 is a continued line.
 # One left-to-right scan, so a quote inside another string or a comment cannot
 # pair with a later one and hide the commands in between.
+# (Bash: an escaped letter stays, because `\git` runs git.)
 _COMMENT = r"(?<![^\s;&|(])#[^\r\n]*"
 _BASH_TEXT_RE = re.compile(
-    rf"""(\\\r?\n)|\\.|'[^']*'|"(?:[^"\\]|\\.)*"|{_COMMENT}""", re.DOTALL
+    rf"""(\\\r?\n)|\\\W|\$'(?:[^'\\]|\\.)*'|'[^']*'|"(?:[^"\\]|\\.)*"|{_COMMENT}""",
+    re.DOTALL,
 )
 _POWERSHELL_TEXT_RE = re.compile(
     rf"""(`\r?\n)|`.|@(['"])[ \t]*\r?\n.*?^\2@|'[^']*'|"(?:[^"`]|`.)*"|<#.*?#>|{_COMMENT}""",
     re.DOTALL | re.MULTILINE,
 )
 
-# One word of the skeleton: plain characters, `...`, and (...) or $(...) with
-# one level of nested parentheses.
-_GROUP = r"\((?:[^()]|\([^()]*\))*\)"
-_WORD = rf"(?:[^\s;&|()$`]|\$?{_GROUP}|\$(?!\()|`[^`]*`|`(?![^`]*`))+"
+# One word of the skeleton: plain characters, `...`, {...} or ${...}, and (...)
+# or $(...) with one level of nested parentheses.
+_GROUP = r"(?:\((?:[^()]|\([^()]*\))*\)|\{[^{}\n]*\})"
+_WORD = rf"(?:[^\s;&|(){{}}$`]|\$?{_GROUP}|\$(?![({{])|`[^`]*`|`(?![^`]*`))+"
 # Global options git accepts before the subcommand (`git -C <dir> commit`).
 # Searching for them costs at worst the square of the command's length; that
 # shows only in input no one types (half a second for 8,000 characters).
@@ -141,16 +143,17 @@ UNREADABLE_REPO_MESSAGE = (
 
 # -- Working-directory resolution ---------------------------------------------
 
-# A directory change at a command position (start of command, after && || ; | {
-# or a newline, or behind then/do/else): `cd`, `pushd` or `popd`, or
+# A directory change at a command position (start of command, or after && || ;
+# | { or a newline, maybe behind then/do/else): `cd`, `pushd` or `popd`, or
 # PowerShell's cmdlets and aliases, whose names are case-insensitive.
 # Group 1 = the command, group 2 = its arguments.
 _HOP_RE = re.compile(
-    r"(?:^|&&|\|\||;|\||\n|\{|\b(?:then|do|else)\b)[^\S\n]*"
-    r"((?i:cd|chdir|pushd|popd|sl|(?:Set|Push|Pop)-Location))(?![^\s;&|)}])([^;&|\n()}]*)"
+    r"(?:^|&&|\|\||;|\||\n|\{)[^\S\n]*(?:(?:then|do|else)\s+)?"
+    r"((?i:cd|chdir|pushd|popd|sl|(?:Set|Push|Pop)-Location))(?![^\s;&|)}])"
+    rf"((?:[^\S\n]+{_WORD})*)"
 )
 # One argument of a hop, without the name in PowerShell's `-Path:<dir>`.
-_HOP_WORD_RE = re.compile(r"(?:-\w+:)?(\S+)")
+_HOP_WORD_RE = re.compile(rf"(?:-\w+:)?({_WORD})")
 
 # The global options that move git to another repository. Group 1 = the option,
 # group 2 = its value. (`--work-tree` alone keeps the repository.)
@@ -201,22 +204,29 @@ def _unquote(token: str) -> str:
     return re.sub(r"[\\`] ", " ", token.replace("'", "").replace('"', ""))
 
 
-def _apply_path(base: Path, raw: str) -> Path:
+def _apply_path(base: Path | None, raw: str) -> Path | None:
+    """`raw` seen from `base`. None when only the shell knows it: a variable or
+    a substitution is left, or it is relative to a `base` that is None."""
     named = _POWERSHELL_ENV_RE.sub(r"${\1}", _HERE_RE.sub(".", _unquote(raw)))
+    named = os.path.expandvars(named)
     named = re.sub(r"^\$(?:HOME\b|\{HOME\})", "~", named)  # may be unset on Windows
-    target = msys_to_windows(os.path.expandvars(named))
-    p = Path(target).expanduser()
+    if named.startswith("(") or "$" in named or "`" in named:
+        return None
+    p = Path(msys_to_windows(named)).expanduser()
     if not p.is_absolute():
+        if base is None:
+            return None
         p = base / p
     return Path(os.path.normpath(p))
 
 
-def _hop(base: Path, raws: list[str]) -> Path:
-    """The first of `raws` that is a directory. An unresolvable hop (unset
-    shell var, missing dir) keeps `base`, so later relative hops stay anchored
-    to a real directory."""
-    targets = (_apply_path(base, raw) for raw in raws)
-    return next((t for t in targets if t.is_dir()), base)
+def _hop(base: Path | None, raws: list[str]) -> Path | None:
+    """The first of `raws` that is a directory; None when there is none and one
+    is unreadable. A literal path that does not exist keeps `base`: that `cd`
+    fails, and the shell stays where it was."""
+    targets = [_apply_path(base, raw) for raw in raws]
+    found = next((t for t in targets if t is not None and t.is_dir()), None)
+    return found or (None if None in targets else base)
 
 
 # Between a `cd` hop and the git command, these make the hop optional: `;` /
@@ -243,8 +253,9 @@ def candidate_cwds(
     """Every directory a git invocation inside `command` may run in, most
     likely first. With `subcommand`, only invocations of that subcommand count
     (`git -C <other> status && git commit` commits in the session repo);
-    without it, the first git invocation does. None stands for a `-C` or
-    `--git-dir` value that names no directory the hook can find.
+    without it, the first git invocation does. None stands for a directory the
+    hook cannot read from the command: a hop, `-C` or `--git-dir` whose value
+    only the shell knows, or a `-C` that names no directory.
 
     Hook processes inherit the session cwd, but the agent's command may hop
     repos first (`cd /other/repo && git commit ...`) or use `git -C <path>`.
@@ -260,15 +271,15 @@ def candidate_cwds(
     unconditionally in the main shell and only `&&` separates it from the git
     command (git then runs only if the cd succeeded). Any other hop may not
     take effect -- a failed `cd X; git ...` still runs git, in the old cwd --
-    so the pre-hop directories stay candidates and callers judge them all.
+    so the pre-hop directories stay candidates and callers judge them all. An
+    unreadable hop replaces them: the session repo is not judged in its place.
     `popd`, Pop-Location and `cd -` undo the hop they belong to. A variable
     counts when the command itself assigned it, or else from the environment.
 
     Heredoc bodies are stripped first so quoted text cannot inject phantom
-    `cd`s. Limitations (accepted): `cd` with no argument and a hop inside a
-    subshell (`(cd X && git ...)`) are ignored; so is a `cd` AFTER the git
-    invocation. A hop whose target is not an existing directory (e.g. `cd $P`
-    with an unknown `$P`) is ignored rather than poisoning the cwd.
+    `cd`s. Limitations (accepted): `cd` with no argument, a hop inside a
+    subshell (`(cd X && git ...)`), and a hop to a literal path that does not
+    exist are ignored; so is a `cd` AFTER the git invocation.
     """
     base = Path(payload_cwd) if payload_cwd else Path.cwd()
     # Matches run on `masked`, so text inside quotes is never structure; quoted
@@ -290,12 +301,12 @@ def candidate_cwds(
             if not _HOP_RE.search(masked, 0, m.start()):
                 assigned = _HERE_RE.sub(lambda _: str(base), assigned)
             elif _HERE_RE.search(assigned):
-                assigned = ""  # a directory that was current after some hop
+                assigned = "$"  # unreadable: what was current after some hop
             name = m.group(1) or m.group(2) or m.group(4)
             known[fold(name)] = _VARIABLE_RE.sub(value, assigned)
         return _VARIABLE_RE.sub(value, _unquote(text[slice(*span)]))
 
-    def _after_options(start: Path, options: tuple[int, int]) -> Path | None:
+    def _after_options(start: Path | None, options: tuple[int, int]) -> Path | None:
         """`start` after the global options that move git to another repo.
         Repeated `-C` options chain, as they do in git."""
         current = start
@@ -306,7 +317,7 @@ def candidate_cwds(
                     return None  # a bare repository has no work tree to judge
                 raw = str(Path(raw).parent)
             current = _apply_path(current, raw)
-            if not raw or not current.is_dir():
+            if current is None or not current.is_dir():
                 return None
         return current
 
@@ -323,10 +334,10 @@ def candidate_cwds(
         # A pipe right after the cd puts the cd itself in a subshell.
         return not between.lstrip(" \t").startswith("|")
 
-    def _after_hops(git_start: int) -> list[Path]:
-        candidates = [base]
+    def _after_hops(git_start: int) -> list[Path | None]:
+        candidates: list[Path | None] = [base]
         previous = candidates  # where `cd -` goes
-        pushed: list[list[Path]] = []  # where each `popd` goes
+        pushed: list[list[Path | None]] = []  # where each `popd` goes
         for hop in _HOP_RE.finditer(masked):
             if hop.start(1) >= git_start:
                 break
@@ -347,7 +358,7 @@ def candidate_cwds(
                 if name in ("pushd", "push-location"):
                     pushed.append(candidates)
             previous = candidates
-            certain = _certain(hop, end, git_start, back)
+            certain = None in moved or _certain(hop, end, git_start, back)
             candidates = list(dict.fromkeys(moved if certain else moved + candidates))
         return candidates
 

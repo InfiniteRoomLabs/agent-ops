@@ -288,6 +288,8 @@ def test_pre_judges_the_repo_named_by_dash_c(git_repo: Path, tmp_path: Path, fir
     [
         ("Bash", 'bd close a-1 --reason "see \\"PR #12\\"" && git commit -m "x"'),
         ("Bash", 'bd close a --reason "say \\"don\'t\\" x" && git commit -m "it\'s"'),
+        ("Bash", "echo $'don\\'t # x' && git commit -m y"),
+        ("Bash", "\\git commit -m x"),
         ("PowerShell", 'Write-Host "see `"PR #12`""; git commit -m "x"'),
     ],
 )

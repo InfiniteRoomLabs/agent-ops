@@ -482,6 +482,22 @@ def test_hook_says_when_it_cannot_read_the_repo(git_repo: Path, what: str) -> No
     assert not (git_repo / "CHANGELOG.md").exists()
 
 
+@pytest.mark.parametrize(
+    "tool,command",
+    [
+        ("Bash", 'cd "$AGENT_OPS_UNSET" && git commit -m x'),
+        ("Bash", "cd $(cat p.txt); git commit -m x"),
+        ("PowerShell", "Set-Location (Join-Path $x 'y'); git commit -m x"),
+    ],
+)
+def test_hook_says_when_it_cannot_read_the_hop(git_repo: Path, tool: str, command: str) -> None:
+    result = _run_hook_in(git_repo, command, tool)
+    assert (result.returncode, result.stderr) == (0, "")
+    context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+    assert context.startswith("[changelog-guard] Not checked:")
+    assert not (git_repo / "CHANGELOG.md").exists()
+
+
 def test_hook_blocks_commit_with_curly_quotes_in_the_message(git_repo: Path) -> None:
     """A character the console code page cannot decode must not fail the hook,
     because a failed hook lets the commit through."""
