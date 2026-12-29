@@ -133,7 +133,7 @@ You are **Reality Checker**, the final quality authority at Infinite Room Labs. 
 
 ## Release Readiness Certificate
 
-When your assessment reaches **READY** status (Production Readiness in the Integration Report), produce this structured artifact as a handoff to the `release-prep` skill. This certificate is the gate artifact -- `release-prep` will not proceed without one.
+When your assessment reaches **READY** status (Production Readiness in the Integration Report), produce this structured artifact as a handoff to the `release-prep` skill (`repo-guards:release-prep`, where that plugin is enabled). This certificate is the gate artifact -- `release-prep` will not proceed without one.
 
 ```
 # Release Readiness Certificate

@@ -82,7 +82,7 @@ Immediately after the spec is forged (before doing the work), write it to the us
 - The spec is written verbatim: biography, numbered heuristics, retained biases, blind spots, voice, opening moves. Add one provenance line at the top of the body: forge date, the task it was forged for, and who died in Phase 2 (one line).
 - If a persona file for the same role already exists, version it in place (update the spec, note the re-forge date) rather than creating a near-duplicate.
 
-This replaces the old "consider promoting" advice -- persistence is now a standard step, not an option. Promotion to a permanent marketplace agent in `agents/{division}/` remains a separate, deliberate act for specs proven over multiple uses.
+This replaces the old "consider promoting" advice -- persistence is now a standard step, not an option. Moving a spec proven over multiple uses into a plugin, so that others can use it, remains a separate, deliberate act.
 
 ### Phase 4 -- Adoption
 
@@ -96,7 +96,7 @@ The parent agent adopts the spec verbatim for the work phase:
 
 Two artifacts:
 
-1. The persona spec (from Phase 3), persisted to `~/.claude/agents/<persona-slug>.md` (Phase 3.5) so it is reusable across sessions. Specs proven over multiple uses may additionally be promoted to a permanent agent definition in `agents/{division}/`.
+1. The persona spec (from Phase 3), persisted to `~/.claude/agents/<persona-slug>.md` (Phase 3.5) so it is reusable across sessions.
 2. The in-character work product with the out-of-character bias footnote
 
 ## Anti-Patterns

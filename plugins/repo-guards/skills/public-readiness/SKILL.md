@@ -51,7 +51,7 @@ Resolution order (first -> last, **UNION not override** -- terms are a denylist,
 Resolve the list with the helper (prints one term per line; `--json` adds source scope and mapping info; empty output = fall back to generic scans only):
 
 ```bash
-uv run ${CLAUDE_PLUGIN_ROOT}/scripts/resolve-redaction-terms.py [--json]
+uv run "${CLAUDE_PLUGIN_ROOT}/scripts/resolve-redaction-terms.py" [--json]
 ```
 
 **The term list itself is radioactive.** It must NEVER appear in the audited repo, in any project-scope CLAUDE.md of a repo being prepared for publication (self-leak), or in any plan, commit message, or test fixture. Real terms belong in the operator's global `~/.claude/` scope only. Test fixtures use obviously fake terms (`acme-corp`, `dr-fictional`).
@@ -95,7 +95,7 @@ Fix the working tree first (replace each leak with a placeholder like `<HOMELAB_
 
 ## Step 3: OSS health
 
-Delegate the community-standards sweep to the **oss-health-checker** agent, or check manually:
+Delegate the community-standards sweep to the `agency:engineering:oss-health-checker` agent if the `agency` plugin is enabled. Otherwise check these yourself:
 
 - `LICENSE` (Step 2), `README` (what it is, install, quick start, license, contributing link)
 - `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue + PR templates

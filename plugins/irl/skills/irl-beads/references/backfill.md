@@ -7,7 +7,7 @@ This file is read as plain text, so `${CLAUDE_PLUGIN_ROOT}` is not filled in her
 ## Steps
 
 1. `uv run "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads_history.py" digest` reads every commit on every branch, every pull request (through `gh`), code markers still in the tree, and this project's Claude Code sessions (owner prompts and end-of-turn reports only, credential-shaped strings redacted). It writes `chunk-NNN.md` files of about 60 KB under `<git-dir>/irl-beads/` and prints how many. Nothing there is tracked by git; never copy it into the repo.
-2. Dispatch one `agency:engineering:beads-backfill-analyst` subagent per chunk, all in one message. The whole brief is: the chunk path, the candidates path the digest printed, and the issue prefix. Three chunks or fewer: read them yourself instead.
+2. Dispatch one `irl:engineering:beads-backfill-analyst` subagent per chunk, all in one message. The whole brief is: the chunk path, the candidates path the digest printed, and the issue prefix. Three chunks or fewer: read them yourself instead.
 3. `uv run "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads_history.py" import --dry-run` validates and prints counts and every rejected candidate. Fix the candidates file, not the script.
 4. `uv run "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads_history.py" import` loads them. An id is a hash of the candidate's `key` (children are `<parent>.<n>`), and every id handed out is kept in `id-map.json` beside the chunks, so running it again, with candidates added or removed, updates the same issues. A new `digest` moves the old candidates file aside.
 5. `bd list --label backfill --status open | head -30`, then tell the owner the counts and the top open items.

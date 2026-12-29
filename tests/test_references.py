@@ -1,8 +1,9 @@
-"""Every file link and every ``agency:`` name in the plugin resolves.
+"""Every file link and every name such as ``agency:market-scan`` resolves.
 
-Covers skills, commands, agents, hooks and the README. Two kinds of file
-reference count: relative Markdown links, and ``${CLAUDE_PLUGIN_ROOT}/...``
-paths.
+Covers all text in the plugins (scripts excepted), this repository's own rules
+and skills, and its documentation. Two kinds of file reference count: relative
+Markdown links, and ``${CLAUDE_PLUGIN_ROOT}/...`` paths. In a plugin, both must
+stay inside its own folder.
 """
 
 from __future__ import annotations
@@ -12,18 +13,16 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
+from plugin_layout import PLUGIN_NAMES, PLUGINS, ROOT, component_names, files, plugin_of
 
 SOURCES = sorted(
-    path
-    for path in (
-        *ROOT.glob("skills/**/*.md"),
-        *ROOT.glob("commands/**/*.md"),
-        *ROOT.glob("agents/**/*.md"),
-        *ROOT.glob("hooks/**/*"),
-        ROOT / "README.md",
-    )
-    if path.is_file()
+    [
+        *(p for root in PLUGINS.values() for p in files(root) if p.suffix in (".md", ".json")),
+        *ROOT.glob(".claude/rules/*.md"),
+        *ROOT.glob(".claude/skills/**/*.md"),
+        *ROOT.glob("docs/guides/*.md"),
+        *(ROOT / f"{name}.md" for name in ("README", "CLAUDE", "AGENTS", "CONTRIBUTING", "TESTING")),
+    ]
 )
 
 # Files under skills/*/templates are copied into other repositories, so their
@@ -39,26 +38,24 @@ MARKDOWN_LINK = re.compile(r"\[(?:[^\]\n]|\n(?![ \t]*\n))*\]\(<?([^)>\s]+)>?[^)\
 LINK_DEFINITION = re.compile(r"^ {0,3}\[[^\]^\n]+\]:[ \t]*<?([^>\s]+)", re.MULTILINE)
 PLUGIN_PATH = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT\}/([\w./-]*\w)")
 # The name runs to the last word character, so `agency:standupX` is not `standup`.
-AGENCY_NAME = re.compile(r"(?<![\w-])agency:([a-z0-9][\w-]*(?::[a-z0-9][\w-]*)*)")
-
-
-def known_names() -> set[str]:
-    """Return what may follow ``agency:``: skills, commands and agents."""
-    skills = {path.parent.name for path in ROOT.glob("skills/*/SKILL.md")}
-    commands = {path.stem for path in ROOT.glob("commands/*.md")}
-    agents = {
-        ":".join(path.relative_to(ROOT / "agents").with_suffix("").parts)
-        for path in ROOT.glob("agents/**/*.md")
-    }
-    return skills | commands | agents
+SCOPED_NAME = re.compile(
+    rf"(?<![\w-])((?:{'|'.join(PLUGIN_NAMES)}):[a-z0-9][\w-]*(?::[a-z0-9][\w-]*)*)"
+)
+KNOWN_NAMES = {f"{name}:{part}" for name, root in PLUGINS.items() for part in component_names(root)}
 
 
 def missing_links(path: Path, text: str) -> list[str]:
-    """Return the file references in ``text`` that point at nothing."""
+    """Return the file references in ``text`` that point at nothing, or out of
+    the plugin ``path`` is in."""
+    plugin = plugin_of(path)
+
+    def resolves(target: Path) -> bool:
+        return target.exists() and (plugin is None or target.resolve().is_relative_to(plugin))
+
     missing = [
         f"${{CLAUDE_PLUGIN_ROOT}}/{target}"
         for target in PLUGIN_PATH.findall(text)
-        if not (ROOT / target).exists()
+        if plugin is None or not resolves(plugin / target)
     ]
     if TEMPLATE_DIR in path.relative_to(ROOT).parts:
         return missing
@@ -68,22 +65,23 @@ def missing_links(path: Path, text: str) -> list[str]:
         target = link.split("#", 1)[0]
         if not target or "://" in target or target.startswith(("mailto:", "$", "<", "{")):
             continue
-        if not (path.parent / target).exists():
+        if not resolves(path.parent / target):
             missing.append(link)
     return missing
 
 
 def test_sources_are_found():
     assert ROOT / "README.md" in SOURCES
-    assert len(SOURCES) > 100
+    assert {plugin_of(path) for path in SOURCES} == {None, *PLUGINS.values()}
+    assert len(SOURCES) > 200
 
 
 @pytest.mark.parametrize("path", SOURCES, ids=lambda p: p.relative_to(ROOT).as_posix())
 def test_references_resolve(path: Path):
     text = path.read_text(encoding="utf-8")
-    unknown = sorted(set(AGENCY_NAME.findall(text)) - known_names())
-    assert missing_links(path, text) == [], "links to files that do not exist"
-    assert unknown == [], "names after agency: that are not a skill, command or agent"
+    unknown = sorted(set(SCOPED_NAME.findall(text)) - KNOWN_NAMES)
+    assert missing_links(path, text) == [], "links that lead nowhere, or out of the plugin"
+    assert unknown == [], "names that are not a skill, command or agent of that plugin"
 
 
 def test_a_dead_link_and_an_unknown_name_are_caught():
@@ -92,7 +90,38 @@ def test_a_dead_link_and_an_unknown_name_are_caught():
         "${CLAUDE_PLUGIN_ROOT}/scripts/no_such.py",
         "no-such-file.md",
     ]
-    assert AGENCY_NAME.findall(text) == ["no-such"]
+    assert SCOPED_NAME.findall(text) == ["agency:no-such"]
+
+
+def test_a_link_out_of_the_plugin_is_caught():
+    """Both files exist here; neither comes with the installed plugin."""
+    text = "[other](../../../irl/hooks/hooks.json) ${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py"
+    path = PLUGINS["repo-guards"] / "skills" / "release-prep" / "SKILL.md"
+    assert (path.parent / "../../../irl/hooks/hooks.json").exists()
+    assert missing_links(path, text) == [
+        "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py",
+        "../../../irl/hooks/hooks.json",
+    ]
+
+
+@pytest.mark.parametrize(
+    "old", ["agency:new-goal-loop", "agency:irl-beads", "agency:engineering:beads-backfill-analyst"]
+)
+def test_a_name_from_before_the_split_is_unknown(old: str):
+    assert SCOPED_NAME.findall(f"use `{old}`") == [old]
+    assert old not in KNOWN_NAMES
+
+
+@pytest.mark.parametrize("name", [n for n in PLUGIN_NAMES if n != "agency"])
+def test_the_readme_says_where_each_part_moved(name: str):
+    """In the migration table, a row holds the names and their new prefix."""
+    rows = [
+        line
+        for line in (ROOT / "README.md").read_text(encoding="utf-8").splitlines()
+        if line.startswith("|") and f"`{name}:`" in line
+    ]
+    listed = {part for row in rows for part in re.findall(r"`([^`]+)`", row)}
+    assert component_names(PLUGINS[name]) <= listed
 
 
 @pytest.mark.parametrize(
@@ -110,5 +139,6 @@ def test_other_forms_of_dead_link_are_caught(text: str):
 
 
 def test_a_name_that_only_starts_like_a_real_one_is_unknown():
-    assert AGENCY_NAME.findall("run agency:standupX.") == ["standupX"]
-    assert "standupX" not in known_names()
+    assert SCOPED_NAME.findall("run agency:market-scanX.") == ["agency:market-scanX"]
+    assert "agency:market-scan" in KNOWN_NAMES
+    assert "agency:market-scanX" not in KNOWN_NAMES

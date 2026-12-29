@@ -12,7 +12,7 @@ Adding a formatter or block rule:
   1. Add a Rule(...) entry to RULES below.
   2. In hooks/hooks.json, make sure an `if` filter matches each new pattern,
      once for Edit and once for Write: this script starts only for the files
-     those filters name. tests/test_hooks_config.py fails until they do.
+     those filters name. The test suite fails until they do.
 """
 
 from __future__ import annotations

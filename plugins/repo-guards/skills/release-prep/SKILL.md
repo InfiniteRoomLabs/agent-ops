@@ -20,7 +20,7 @@ Guide a repository through a complete release cycle: version bump, CHANGELOG upd
 
 ## Prerequisite: Release Readiness Certificate
 
-Before starting the release cycle, check for a **Release Readiness Certificate** from Reality Checker. This certificate confirms the version has passed final quality validation.
+Before starting the release cycle, check for a **Release Readiness Certificate** from the Reality Checker agent (`agency:core:reality-checker`). This certificate confirms the version has passed final quality validation. The agent comes with the separate `agency` plugin: where that is not enabled and no certificate is present, skip this section.
 
 - If a certificate is present and its status is **READY FOR RELEASE**, proceed with Step 1 using the version specified in the certificate.
 - If no certificate is present, ask the user whether to request one by invoking Reality Checker first. Do not block if the user explicitly opts to skip, but warn that releasing without certification bypasses the final quality gate.
@@ -40,9 +40,9 @@ OVERRIDE the generic steps below. Before anything else:
 3. If found, use the repo's tooling for Step 4 (and any other step it
    covers) instead of hand-editing manifests. Repo convention wins.
 
-Example: this marketplace repo itself mandates `tools/version_bump.py`
-(syncs plugin.json + pyproject.toml, refreshes uv.lock) -- hand-editing
-those files violates its CLAUDE.md and risks a version-guard block.
+Example: a repo with several manifests that share a version may ship a
+script that writes them all. Editing them by hand risks a mismatch, which
+version-guard blocks at the release commit.
 
 ## Step 1: Detect Current Version
 

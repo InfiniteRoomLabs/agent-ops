@@ -2,7 +2,7 @@
 name: initialize-project-in-irl-beads
 description: Set up beads (bd) issue tracking for the current repository on the IRL homelab Dolt service (tailnet only), or repair an existing setup. A script does all of it; the model only relays the report.
 argument-hint: "[--prefix <p>] [--database <name>] [--dry-run]"
-allowed-tools: Bash(uv run "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py" init --report *), Bash(git status:*), Bash(git diff:*), Read
+allowed-tools: Bash(uv run "${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py" init --report *)
 disable-model-invocation: true
 tags:
   function: [engineering, operations]

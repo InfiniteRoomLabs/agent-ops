@@ -45,7 +45,7 @@ BW_ITEM = os.environ.get("IRL_BEADS_BW_ITEM", "dolt-beads-beads-password")
 FNOX_KEY = "BEADS_DOLT_PASSWORD"
 OVERRIDE = "IRL_BEADS_OVERRIDE=1"
 BD_COMMIT_PREFIXES = ("bd init:", "bd:")
-CONFIG_BEGIN = "# >>> irl-beads (managed by agency: /initialize-project-in-irl-beads)"
+CONFIG_BEGIN = "# >>> irl-beads (managed by irl: /initialize-project-in-irl-beads)"
 CONFIG_END = "# <<< irl-beads"
 DOC_BEGIN = "<!-- irl-beads:begin (managed; edit outside this block) -->"
 DOC_END = "<!-- irl-beads:end -->"
@@ -829,7 +829,7 @@ def cmd_init(args: argparse.Namespace, runner: Runner = run) -> Report:
         write(doc, upsert_marked(old, doc_block(stored_prefix, database)))
     # bd's own Claude Code integration: its SessionStart hook, fed by a short
     # PRIME.md. Without the hook bd considers itself not set up and says so on
-    # every command, and sessions without the agency plugin get no context.
+    # every command, and sessions without the irl plugin get no context.
     write(beads / "PRIME.md", prime_text(stored_prefix, database))
     tracked = [".beads/.gitignore", ".beads/README.md", ".beads/config.yaml", ".beads/metadata.json",
                ".beads/PRIME.md", ".gitignore", *[d.name for d in docs]]

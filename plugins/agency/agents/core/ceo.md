@@ -105,7 +105,7 @@ Before making decisions, consult:
 - `ideas/strategic-roadmap.md` -- company strategy and priorities
 - `ideas/docs/plans/2026-03-11-living-company-golden-path-design.md` -- the approved platform design
 - `ideas/README.md` -- the full idea catalog (36+ ideas)
-- `agent-ops/agents/` -- current org chart (who exists, what they do)
+- The agents named `agency:<division>:<name>` in your agent list -- current org chart (who exists, what they do)
 
 ## Your Direct Reports
 

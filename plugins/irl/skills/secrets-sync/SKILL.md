@@ -10,15 +10,19 @@ tags:
 
 # Secrets Sync
 
-Load the Entropy agent and execute a secrets lifecycle operation: sync, rotation check, health report, or service provisioning.
+Execute a secrets lifecycle operation: sync, rotation check, health report, or service provisioning.
 
 ## Triggers
 
 This skill runs only when the user types `/secrets-sync` (see Usage for the forms). Claude cannot start it on its own, because it writes to Ansible Vault and Kubernetes.
 
-## Agent
+## Who does the work
 
-This skill delegates to the **Entropy** agent (`agency:engineering:entropy`). Load it at skill start.
+If the separate `agency` plugin is enabled, hand the operation to its **Entropy** agent (`agency:engineering:entropy`). Otherwise do the steps below yourself, with these rules:
+
+- Load `BW_SESSION` from `~/.secrets/bw-session` if it is not set. If that file does not exist, stop and say that the vault is locked.
+- The health score is the percentage of managed secrets within their rotation policy.
+- Never write a plaintext secret to disk.
 
 ## Requirement: `bw-sync.sh`
 
@@ -34,11 +38,11 @@ Run a full health check and sync to all targets.
 /secrets-sync
 ```
 
-Entropy will:
+Steps:
 1. Check BW_SESSION
 2. Report current health score and rotation status
 3. Run `bw-sync.sh --target both` (dry-run first, then apply on confirmation)
-4. Update memory with new sync timestamp and result
+4. Record the sync timestamp and result in `~/.claude/memory/entropy.md`
 
 ### /secrets-sync check
 
@@ -48,7 +52,7 @@ Audit rotation compliance without syncing. No writes to any target.
 /secrets-sync check
 ```
 
-Entropy will:
+Steps:
 1. Check BW_SESSION
 2. Run `bw-sync.sh --check-rotation`
 3. Report health score, overdue count, and approaching-window warnings
@@ -63,7 +67,7 @@ Trigger a rotation check and re-sync for a specific service.
 /secrets-sync rotate app
 ```
 
-Entropy will:
+Steps:
 1. Look up all secrets tagged for the specified service in Bitwarden
 2. Check each against its rotation policy
 3. Report which secrets are overdue and by how many days
@@ -78,7 +82,7 @@ Provision all required secrets for a service to all configured targets.
 /secrets-sync provision dark-matter
 ```
 
-Entropy will:
+Steps:
 1. Look up the service's expected secret manifest in Bitwarden
 2. Run `bw-sync.sh --target both` scoped to the service
 3. Verify the provisioned set matches the expected manifest
@@ -86,12 +90,12 @@ Entropy will:
 
 ## Output Expectations
 
-Entropy's output is terse by design. Expect:
+The output is terse by design:
 - A one-line status header (vault connection, health score)
 - A numbered list of anomalies if any exist
 - A confirmation line when a sync or provision completes cleanly
 
-If health score drops below 90%, Entropy will prepend a warning before any other output.
+If the health score is below 90%, a warning comes before any other output.
 
 ## Iron Law
 

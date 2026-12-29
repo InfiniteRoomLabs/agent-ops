@@ -4,11 +4,11 @@ A Claude Code output style that adapts how Claude communicates for ADHD users. I
 
 ## Quick Start
 
-Select it from `/config` in Claude Code:
+It comes with the `core` plugin. Select it from `/config` in Claude Code:
 
 1. Run `/config`
 2. Select **Output style**
-3. Choose **ADHD Accessibility**
+3. Choose **ADHD Accessibility** (its full name is `core:ADHD Accessibility`)
 
 The style persists across sessions until you change it.
 
@@ -103,7 +103,7 @@ Run `/config` and switch back to the **Default** output style.
 
 ## Compatibility
 
-ADHD mode stacks with other agency features:
+ADHD mode stacks with other Claude Code features:
 
 | Feature | Interaction |
 |---------|-------------|
@@ -115,9 +115,13 @@ ADHD mode does **not** override:
 - Safety constraints and tool permissions
 - Code quality standards or git discipline rules
 
+## Migration from the 1.x Plugin
+
+Before 2.0 the style was called `agency:ADHD Accessibility`. A setting that still has that name falls back to the default style with no warning: change `"outputStyle"` to `"core:ADHD Accessibility"`.
+
 ## Migration from Skill-Based Activation
 
-If you previously used the ADHD accessibility skill (`/agency:accessibility-adhd`) or the frontmatter-based auto-activation (`accessibility.adhd.enabled: true` in CLAUDE.md), those mechanisms have been replaced by this output style.
+If you previously used the ADHD accessibility skill (`/accessibility-adhd`) or the frontmatter-based auto-activation (`accessibility.adhd.enabled: true` in CLAUDE.md), those mechanisms have been replaced by this output style.
 
 **To migrate:**
 

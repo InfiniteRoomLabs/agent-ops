@@ -6,7 +6,7 @@ Added in 1.31.0 for the `/initialize-project-in-irl-beads` command (guards the s
 - **Placeholders:** none. The repository and database are throwaway and named `irl-beads-selftest-live` / `irl_beads_selftest_live`.
 - **Live budget:** 5 calls against the Dolt service (steps 2, 4, 5, 6, 7), 0 navigations. No retries, no polling, no loops. Do not run `bd` against any other workspace inside a run except in step 7.
 - **Automate when:** a hermetic `dolt sql-server` fixture exists in `conftest.py` (bd and dolt binaries available to the suite).
-- **Preconditions:** on the tailnet; `bd` on PATH; the service password in bd's credentials file (`irl_beads.py status` shows `credentials: present`); a second IRL beads workspace exists for step 7; `$W` is an empty scratch directory outside any repository; `$S` is this repository's `scripts/` directory.
+- **Preconditions:** on the tailnet; `bd` on PATH; the service password in bd's credentials file (`irl_beads.py status` shows `credentials: present`); a second IRL beads workspace exists for step 7; `$W` is an empty scratch directory outside any repository; `$S` is this repository's `plugins/irl/scripts/` directory.
 
 ## Steps
 
