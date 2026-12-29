@@ -335,6 +335,259 @@ def test_self_staging_ignores_other_commands() -> None:
     assert is_self_staging_commit("tar -am whatever") is False
 
 
+# -- global options between `git` and the subcommand ---------------------------
+
+
+_GLOBAL_OPTION_FORMS = [
+    "git -C /srv/repo {sub}",
+    "git -C .. {sub}",
+    'git -C "/srv/my repo" {sub}',
+    "git -C '/srv/my repo' {sub}",
+    'git -C "/srv/my repo"/sub {sub}',
+    r"git -C C:\work\repo {sub}",
+    "git -C $(git rev-parse --show-toplevel) {sub}",
+    "git -C a -C b {sub}",
+    "git -c user.name=x {sub}",
+    'git -c "user.name=A B" {sub}',
+    "git -c user.name='A B' {sub}",
+    "git -p {sub}",
+    "git -P {sub}",
+    "git --no-pager {sub}",
+    "git --git-dir=/srv/repo/.git --work-tree=/srv/repo {sub}",
+    "git --git-dir /srv/repo/.git --work-tree /srv/repo {sub}",
+    "git --no-pager -c k=v -C /srv/repo {sub}",
+    "Git {sub}",  # PowerShell and Windows resolve programs case-insensitively
+]
+
+
+@pytest.mark.parametrize("form", _GLOBAL_OPTION_FORMS)
+def test_runs_detects_command_behind_global_options(form: str) -> None:
+    assert runs_git_command(form.format(sub="commit") + " -m x", "commit") is True
+
+
+@pytest.mark.parametrize("form", _GLOBAL_OPTION_FORMS)
+def test_combined_detects_global_options(form: str) -> None:
+    command = form.format(sub="add") + " . && " + form.format(sub="commit") + " -m x"
+    assert is_combined_add_commit(command) is True
+
+
+@pytest.mark.parametrize("form", _GLOBAL_OPTION_FORMS)
+def test_self_staging_detects_global_options(form: str) -> None:
+    commit = form.format(sub="commit")
+    assert is_self_staging_commit(f"{commit} -am 'msg'") is True
+    assert is_self_staging_commit(f"{commit} -m 'msg'") is False
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git -C commit status",  # a directory named like the subcommand
+        'git -C "/srv/commit log" status',
+        "git -c alias.x=commit status",
+        "git --no-pager log --grep commit",
+        "git log -p commit",
+    ],
+)
+def test_runs_ignores_option_values_and_arguments(command: str) -> None:
+    assert runs_git_command(command, "commit") is False
+
+
+@pytest.mark.parametrize("path", ["/srv/x -a y", "/srv/x --all y", "add", "git add"])
+@pytest.mark.parametrize("quote", ["'", '"'])
+def test_quoted_path_text_does_not_misfire(path: str, quote: str) -> None:
+    command = f"git -C {quote}{path}{quote} commit -m x"
+    assert runs_git_command(command, "commit") is True
+    assert is_self_staging_commit(command) is False
+    assert is_combined_add_commit(command) is False
+
+
+def test_self_staging_detects_flag_joined_to_a_quoted_message() -> None:
+    """`-am"msg"` is one word to the shell; the placeholder must not hide it."""
+    assert is_self_staging_commit(f'{_COMMIT} -am"msg"') is True
+    assert is_self_staging_commit(f'{_COMMIT} -m"add all"') is False
+
+
+def test_self_staging_checks_every_commit_in_the_command() -> None:
+    assert is_self_staging_commit(f"{_COMMIT} -m x && git -C ../b commit -am y") is True
+
+
+def test_skeleton_replaces_quoted_text_with_a_placeholder() -> None:
+    assert shell_command_skeleton('git -C "my dir" log') == "git -C _ log"
+
+
+def test_skeleton_apostrophe_in_a_message_does_not_swallow_later_commands() -> None:
+    """The apostrophe must not pair with a quote after the next command."""
+    command = f"git tag -a v1 -m \"don't\" && {_COMMIT} -m 'x'"
+    assert runs_git_command(command, "commit") is True
+
+
+def test_skeleton_strips_powershell_here_string() -> None:
+    """A here-string body may hold unmatched quotes and command-like text."""
+    command = f"{_COMMIT} -m @'\ndon't {_ADD} it\n'@; git push origin 'main'"
+    assert runs_git_command(command, "commit") is True
+    assert runs_git_command(command, "push") is True
+    assert is_combined_add_commit(command) is False
+
+
+def test_skeleton_apostrophe_in_a_comment_does_not_swallow_later_commands() -> None:
+    assert runs_git_command(f"# don't stop\n{_COMMIT} -m 'x'", "commit") is True
+
+
+def test_skeleton_ignores_commands_in_a_comment() -> None:
+    assert runs_git_command(f"git status # then {_COMMIT}", "commit") is False
+    assert is_self_staging_commit(f"{_COMMIT} -m x # not -a") is False
+    assert is_self_staging_commit(f"{_COMMIT} -m fix#1 -a") is True  # not a comment
+
+
+@pytest.mark.parametrize("mark", ["\\", "`"])  # Bash, PowerShell
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_runs_detects_command_on_a_continued_line(mark: str, newline: str) -> None:
+    command = f'git -C "/srv/my repo" {mark}{newline}  commit {mark}{newline}  -am x'
+    assert runs_git_command(command, "commit") is True
+    assert is_self_staging_commit(command) is True
+
+
+def test_candidates_continued_line_keeps_the_hop_certain(two_dirs) -> None:
+    base, target = two_dirs
+    command = f"cd {target} && \\\n  {_COMMIT} -m x"
+    assert candidate_cwds(command, base, "commit") == [target]
+
+
+def test_option_parsing_is_linear_on_long_input() -> None:
+    """A guard that hangs is a guard that times out and lets the command run."""
+    import time
+
+    started = time.perf_counter()
+    assert runs_git_command("git -C " + "$(a)" * 5000 + " status", "commit") is False
+    assert runs_git_command("git" + " --x=y" * 5000 + " status", "commit") is False
+    assert time.perf_counter() - started < 2
+
+
+# -- PowerShell and pushd hops --------------------------------------------------
+
+
+_HOPS = ["Set-Location", "set-location", "Push-Location", "sl", "chdir", "pushd"]
+
+
+@pytest.mark.parametrize("hop", _HOPS)
+def test_candidates_hop_commands_resolve_like_cd(two_dirs, hop: str) -> None:
+    base, target = two_dirs
+    assert candidate_cwds(f"{hop} {target}; {_COMMIT} -m x", base) == [target, base]
+    assert candidate_cwds(f"{hop} {target} && {_COMMIT} -m x", base) == [target]
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        "-Path {t}",
+        "-LiteralPath '{t}'",
+        '-Path:"{t}"',
+        "-ErrorAction Stop -Path {t}",
+        "{t} -ErrorAction Stop",
+        "-PassThru {t}",
+    ],
+)
+def test_candidates_set_location_parameters(two_dirs, args: str) -> None:
+    base, target = two_dirs
+    command = f"Set-Location {args.format(t=target)}; {_COMMIT} -m x"
+    assert candidate_cwds(command, base) == [target, base]
+
+
+def test_candidates_hop_to_an_environment_variable(two_dirs, monkeypatch) -> None:
+    base, target = two_dirs
+    monkeypatch.setenv("AGENT_OPS_HOP", str(target))
+    command = f"Set-Location $env:AGENT_OPS_HOP; {_COMMIT} -m x"
+    assert candidate_cwds(command, base) == [target, base]
+
+
+def test_candidates_cd_flags_and_redirect(two_dirs) -> None:
+    base, target = two_dirs
+    assert candidate_cwds(f"cd -- {target} && {_COMMIT} -m x", base) == [target]
+    assert candidate_cwds(f"cd {target} 2>&1 && {_COMMIT} -m x", base) == [target]
+    assert candidate_cwds(f"cd - && {_COMMIT} -m x", base) == [base]
+
+
+@pytest.mark.parametrize(
+    "form",
+    [
+        "pushd {t} && git pull && popd && git commit",
+        "pushd {t}; git pull; popd; git commit",
+        "pushd {t}\ngit pull\npopd\ngit commit",
+        "Push-Location {t}; git pull; Pop-Location; git commit",
+        "cd {t} && git pull && cd - && git commit",
+        "cd {t}; git pull; cd -; git commit",
+    ],
+)
+def test_candidates_returning_from_a_hop(two_dirs, form: str) -> None:
+    """The commit runs where the hop started. Judging the target instead would
+    miss it, and judging both would block it for the target's sake."""
+    base, target = two_dirs
+    assert candidate_cwds(form.format(t=target), base, "commit") == [base]
+
+
+def test_candidates_return_that_may_be_skipped(two_dirs) -> None:
+    """If `make` fails, the popd is skipped and git runs in the target."""
+    base, target = two_dirs
+    command = f"pushd {target} && make && popd; {_COMMIT} -m x"
+    assert set(candidate_cwds(command, base, "commit")) == {base, target}
+
+
+def test_candidates_nested_pushd(two_dirs) -> None:
+    base, target = two_dirs
+    (target / "sub").mkdir()
+    command = f"pushd {target} && pushd sub && popd && {_COMMIT} -m x"
+    assert candidate_cwds(command, base, "commit") == [target]
+
+
+# -- which repo a given subcommand runs in --------------------------------------
+
+
+@pytest.mark.parametrize(
+    "form",
+    [
+        "git -C {t} commit",
+        'git -C "{t}" commit',
+        "git -p -C {t} commit",
+        'git -c "user.name=A B" -C {t} commit',
+        "git --work-tree={t} commit",
+        "git --git-dir={t}/.git commit",
+        'git --git-dir "{t}/.git" commit',
+    ],
+)
+def test_candidates_directory_options(two_dirs, form: str) -> None:
+    base, target = two_dirs
+    command = form.format(t=target) + " -m x"
+    assert candidate_cwds(command, base) == [target]
+    assert candidate_cwds(command, base, "commit") == [target]
+
+
+def test_candidates_repeated_dash_c_chains(two_dirs) -> None:
+    base, target = two_dirs
+    (target / "sub").mkdir()
+    assert candidate_cwds(f"git -C {target} -C sub commit", base) == [target / "sub"]
+
+
+def test_candidates_dash_c_of_another_git_command_is_not_applied(two_dirs) -> None:
+    """Only the commit's own -C counts, in both directions."""
+    base, target = two_dirs
+    status_there = f"git -C {target} status && {_COMMIT} -m x"
+    assert candidate_cwds(status_there, base, "commit") == [base]
+    commit_there = f"git status && git -C {target} commit -m x"
+    assert candidate_cwds(commit_there, base, "commit") == [target]
+
+
+def test_candidates_every_matching_invocation_is_judged(two_dirs) -> None:
+    base, target = two_dirs
+    command = f"{_COMMIT} -m x && git -C {target} commit -m y"
+    assert candidate_cwds(command, base, "commit") == [base, target]
+
+
+def test_candidates_hop_between_two_git_commands(two_dirs) -> None:
+    base, target = two_dirs
+    command = f"git status && cd {target} && {_COMMIT} -m x"
+    assert candidate_cwds(command, base, "commit") == [target]
+
+
 # -- effective_cwd -------------------------------------------------------------
 
 
