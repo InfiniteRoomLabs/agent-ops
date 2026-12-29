@@ -107,7 +107,6 @@ ADHD mode stacks with other agency features:
 
 | Feature | Interaction |
 |---------|-------------|
-| Agent sessions (`/load-agent`) | ADHD rules apply to the loaded agent's communication style |
 | Plan mode | Plans auto-chunk into 5-minute steps |
 
 ADHD mode does **not** override:

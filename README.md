@@ -1,8 +1,8 @@
 # Infinite Room Labs Agency
 
-A Claude Code plugin for running a software company with AI agents. It bundles 156+ specialized agent roles with a layer of guardrail hooks and reusable engineering workflows.
+A Claude Code plugin for running a software company with AI agents. It bundles 156 specialized agent roles with a layer of guardrail hooks and reusable engineering workflows.
 
-It packages the agents, skills, commands, and enforcement hooks Infinite Room Labs uses internally. The pieces work independently: run the guardrail hooks without the agents, or load an agent without the orchestration.
+It packages the agents, skills, commands, and enforcement hooks Infinite Room Labs uses internally.
 
 ## Quick Start
 
@@ -10,15 +10,20 @@ It packages the agents, skills, commands, and enforcement hooks Infinite Room La
 # Install, in a Claude Code session (2.1.275 or later)
 /plugin install agency --marketplace InfiniteRoomLabs/agent-ops
 
-# Find an agent, skill, or command by keyword or tag
-/find-agent security review
-
-# Load a specialist as your session persona
-/load-agent backend-architect
-
 # Run a workflow skill
-/code-review <PR URL or diff>
+/dep-audit
 ```
+
+To hand one task to a specialist, type `@` and pick the agent from the list, or
+ask for it by name. To run a whole session as one agent, start Claude Code with
+it from your shell:
+
+```bash
+claude --agent agency:testing:test-strategist
+```
+
+Such a session has that agent's system prompt in place of the default one, and
+only the tools the agent lists.
 
 On an older Claude Code, install in two steps:
 
@@ -34,15 +39,11 @@ clone, or `--scope user` once for all your projects.
 
 The hooks need [`uv`](https://docs.astral.sh/uv/) on your `PATH`.
 
-Experimental: `/nexus`, `/nexus-sprint`, and `/nexus-micro` coordinate multiple
-agents across a project. They work today but are the least settled part of the
-plugin; see [Features](#features).
-
 ## Features
 
 ### Specialized agents
 
-156+ agents across 14 divisions, from engineering and design through game development and spatial computing. Each one carries a focused system prompt and a scoped tool set, pinned to a model tier. Browse the full [Agent Catalog](#agent-catalog) below, or search by tag or keyword with `/find-agent`.
+156 agents across 14 divisions, from engineering and design through game development and spatial computing. Each one carries a focused system prompt and a scoped tool set, pinned to a model tier. Browse the full [Agent Catalog](#agent-catalog) below, or type `@` in a session.
 
 ### Guardrail hooks
 
@@ -55,10 +56,9 @@ The plugin ships Python hooks that enforce repository hygiene while you work. Th
 | commit-guard | git add / commit | staged files don't match gitignored or secret patterns |
 | beads guard | `bd` commands | a project's private issue database is not pushed or exported into the repository |
 | format-files | file edit | lock files are not edited by hand; `.tf` files are formatted |
-| config-tamper-guard | settings change | protected settings stay append-only; silent weakening is blocked |
 | teammate-gate | teammate goes idle | Markdown the teammate wrote has no smart quotes or other encoding artifacts |
 
-Beyond the table, the suite handles worktree setup and post-compaction recovery. Every hook has tests, and the suite runs in CI.
+Every hook has tests, and the suite runs in CI.
 
 The git and beads guards cover both the Bash and the PowerShell tool, and a call that does not concern them starts no process. They see what Claude Code recognizes as a `git` command: `/usr/bin/git`, `sudo git`, and a command inside `bash -c "..."` pass unchecked.
 
@@ -66,24 +66,30 @@ These hooks use `if` filters (Claude Code 2.1.85), their PowerShell form (2.1.14
 
 ### Workflow skills and commands
 
-26 invocable skills cover recurring engineering work: architecture decisions, code review, debugging, dependency audits, release prep, incident response, testing strategy, and public-release readiness. Five slash commands handle discovery and packaging. See [Skills](#skills) and [Commands](#commands).
+19 skills cover recurring work: dependency audits, release prep, architecture models, manual test scripts, web UI automation, and public-release readiness. Four slash commands handle packaging, trends, architecture sync and issue-tracker setup. See [Skills](#skills) and [Commands](#commands).
+
+General engineering workflows (architecture decisions, debugging, incident response, testing strategy) come from Anthropic's `engineering` plugin, and code review from the built-in `/code-review`:
+
+```bash
+# Claude Code 2.1.292 or later
+claude plugin install engineering --marketplace anthropics/knowledge-work-plugins
+```
+
+### Worktrees
+
+The plugin adds no worktree hooks; Claude Code's own git worktrees apply. Add `.claude/worktrees/` to your `.gitignore`. A new worktree starts from the remote default branch; to start it from your local `HEAD`, set `"worktree": {"baseRef": "head"}` in `.claude/settings.json`.
 
 ### Output styles
 
 Activate a shipped output style per session or per project, such as an ADHD-friendly mode that chunks work into small steps and tracks progress. See [Output Styles](#output-styles).
 
-### Experimental: orchestration and personas
-
-`/nexus` and its `-sprint` and `-micro` variants coordinate teams of agents across a project, and the persona loader (`/load-agent`, `/end-agent-session`) makes one agent your session voice. Both work today, but they are the least settled part of the plugin and their shape may change.
-
 ## Agent Catalog
 
-### Core (3 agents)
+### Core (2 agents)
 
 | Agent | Model | Role |
 |-------|-------|------|
 | CEO | opus | Strategic leadership, founding principles, cross-division coordination |
-| Orchestrator | opus | Multi-agent pipeline coordinator (NEXUS) |
 | Reality Checker | opus | Final quality authority, evidence-based validation |
 
 ### Engineering (28 agents)
@@ -298,24 +304,18 @@ Activate a shipped output style per session or per project, such as an ADHD-frie
 
 ## Skills
 
-28 skills you invoke with a slash command. Each is a focused workflow.
+19 skills, each a focused workflow you can start with a slash command.
 
 **Engineering and delivery**
 
 | Skill | Purpose |
 |-------|---------|
-| `/architecture` | Create or evaluate an architecture decision record (ADR) |
-| `/system-design` | Design a system, service, or API |
-| `/code-review` | Review a change for security, performance, and correctness |
-| `/debug` | Reproduce, isolate, diagnose, and fix a bug |
-| `/testing-strategy` | Design a test strategy and plan |
-| `/tech-debt` | Identify and prioritize technical debt |
 | `/dep-audit` | Audit dependencies for license, security, and staleness |
-| `/documentation` | Write and maintain technical documentation |
 | `/tsdoc` | Write or fix TypeScript doc comments (TSDoc) |
-| `/deploy-checklist` | Verify readiness before shipping |
 | `/release-prep` | Run a version bump, CHANGELOG, tag, and release |
-| `/incident-response` | Triage, communicate, and write a postmortem |
+| `/likec4-dsl` | LikeC4 DSL and CLI reference |
+| `/manual-test` | Write, run, or retire a manual regression test |
+| `/new-goal-loop` | Set up a repo to build phase by phase toward a `GOAL.md` |
 | `/web-ui-automation-survey` | Map a live web app read-only into a Page -> Component -> Element automation report |
 | `/web-ui-automation-components` | Turn that survey report into typed Puppeteer components and page objects |
 
@@ -331,25 +331,16 @@ Activate a shipped output style per session or per project, such as an ADHD-frie
 | `/persona-forge` | Generate and refine a purpose-built persona for a task |
 | `/render-mermaid` | Render a mermaid diagram to an image or PDF |
 | `/market-scan` | Analyze a market segment and its competitors |
-| `/standup` | Generate a standup update from recent activity |
-
-**Personas and orchestration (experimental)**
-
-| Skill | Purpose |
-|-------|---------|
-| `/load-agent` | Load an agent as your session persona |
-| `/end-agent-session` | Unload the active persona |
-| `/nexus` | Coordinate all divisions across a full project lifecycle |
-| `/nexus-sprint` | Build a feature or MVP with a focused team |
-| `/nexus-micro` | Run a quick 1-5 day task with a runbook |
+| `/orchestration-cost-policy` | Choose how to run a task and on which model |
+| `/tmux-session-capture` | Recover terminal context from tmux pane history |
+| `/irl-beads` | Set up and repair beads issue tracking on the IRL homelab |
 
 ## Commands
 
 | Command | Description |
 |---------|-------------|
-| `/find-agent` | Search agents, skills, commands by tag or keyword |
-| `/load-agent` | Router to load-agent skill |
-| `/end-agent-session` | Router to end-agent-session skill |
+| `/arch-sync` | Reconcile the LikeC4 model with the code |
+| `/initialize-project-in-irl-beads` | Set up beads for a repository |
 | `/publish-package` | Package publishing workflow |
 | `/trend-watch` | Quick trend check for technologies/markets |
 
@@ -388,9 +379,7 @@ Output styles resolve at session start, so restart the session after changing th
 
 ## Architecture
 
-This repo is a single plugin. Claude Code loads every agent definition under `agents/`, grouped by division. The SUMMON system (`scripts/summon.py`) handles runtime persona loading and session state.
-
-NEXUS orchestration is implemented as skills rather than agents, providing three deployment scales (Full/Sprint/Micro) with reference material in `strategy/`.
+This repo is a single plugin. Claude Code loads every agent definition under `agents/`, grouped by division.
 
 ## Testing
 
@@ -399,8 +388,8 @@ Run `uv run pytest`. Conventions, the testing standards, and manual end-to-end c
 ## Origins
 
 This agency merges two sources:
-- **IRL agent-ops** (v0.2.x): Governance infrastructure, Iron Laws, SUMMON system, DevOps org chart
-- **Agency Agents** (MIT): 142+ battle-tested agent personalities across 12 business divisions with NEXUS orchestration
+- **IRL agent-ops** (v0.2.x): Governance infrastructure, Iron Laws, DevOps org chart
+- **Agency Agents** (MIT): 142+ battle-tested agent personalities across 12 business divisions
 
 ## License
 

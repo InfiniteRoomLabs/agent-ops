@@ -44,6 +44,7 @@ Copy from `templates/`, fill placeholders, commit before the first `/goal` run:
 - [ ] Repo `CLAUDE.md` <- merge `templates/CLAUDE-sections.template.md` (read-first, working conventions, model/dispatch rules, gotchas, key locations). Keep it project-specific; the treadmill sections come from the template.
 - [ ] `docs/progress.md` <- `templates/progress.template.md`. The handoff artifact: current state, phase ledger, discoveries, next action, how-to-resume.
 - [ ] `docs/phases/_templates/{implementer,code-review,simplify,security,qa}.md` <- the five work orders in `templates/`. Genericize any `<oracle>` placeholders to the project's source of truth (API docs, spec, decompilation, RFC...).
+- [ ] `.claude/settings.json` <- add `"worktree": {"baseRef": "head"}`, keeping what the file already holds, and make sure `.gitignore` covers `.claude/worktrees/`. Without the setting a new worktree starts from the remote default branch and lacks the commits of the unpushed phase branch.
 - [ ] `CHANGELOG.md` (Keep a Changelog, `[Unreleased]` on top; per-module changelogs if the repo releases multiple artifacts). The agent-ops changelog guard blocks `main` commits without it staged -- note in the README that contributors need agent-ops installed.
 - [ ] The spec (Part 1) committed under `docs/superpowers/specs/`.
 

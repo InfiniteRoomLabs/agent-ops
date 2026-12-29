@@ -41,9 +41,6 @@ build/
 # Worktrees
 .worktrees/
 
-# SUMMON runtime state (normally under ~/.claude/ but safety net for --state-dir overrides)
-**/summon/state.json
-
 # Beads / Dolt files (added by bd init)
 .dolt/
 *.db

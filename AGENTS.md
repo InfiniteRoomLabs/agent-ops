@@ -10,7 +10,6 @@ The Claude Code marketplace for Infinite Room Labs (open source, MIT) and the
 you are creating, modifying, or reasoning about agent tooling anywhere on this
 machine, start here.
 
-- `registry.yaml` -- full index of active agents/skills/commands with tags.
 - `agents/{division}/*.md` -- agent definitions (frontmatter: description,
   model, tools, color, tags + system prompt).
 - `skills/*/SKILL.md`, `commands/*.md`.

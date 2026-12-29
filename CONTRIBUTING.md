@@ -7,8 +7,7 @@
 1. Choose the appropriate division directory under `agents/`
 2. Create your agent file following the template below
 3. Test the agent in real scenarios
-4. Update `registry.yaml`
-5. Submit a Pull Request
+4. Submit a Pull Request
 
 ### 2. Improve Existing Agents
 
@@ -144,8 +143,7 @@ claude plugin validate .
 
 1. **Test your agent** in real scenarios
 2. **Follow the template** above
-3. **Update registry.yaml** with the new entry
-4. **Submit a PR** with:
+3. **Submit a PR** with:
    - Clear title: "Add [Agent Name] to [Division]"
    - Description of what the agent does
    - Testing you've done

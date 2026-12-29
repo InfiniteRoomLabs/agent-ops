@@ -25,6 +25,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The goal-loop workflow plan no longer says plugins cannot ship workflows.
 
 ### Removed
+- **Breaking: what Claude Code now does itself is gone.** Use instead:
+
+  | Removed | Use instead |
+  |---|---|
+  | Worktree hooks (`WorktreeCreate`, `WorktreeRemove`, `SubagentStop`) | Claude Code's git worktrees; see the notes below |
+  | `/load-agent`, `/end-agent-session`, their post-compaction checks | `claude --agent agency:<division>:<name>`; there is no switching in mid-session |
+  | `/find-agent`, `registry.yaml` | The `@` list for agents, `/skills` for skills |
+  | Config tamper guard | Claude Code's protected paths. It does not cover `bypassPermissions` mode or a script that writes a settings file |
+  | Crash audit log and elicitation gate | No replacement |
+  | `/architecture`, `/debug`, `/deploy-checklist`, `/documentation`, `/incident-response`, `/standup`, `/system-design`, `/tech-debt`, `/testing-strategy` | Anthropic's `engineering` plugin: `claude plugin install engineering --marketplace anthropics/knowledge-work-plugins` |
+  | `/code-review` | The built-in `/code-review`, or the `engineering` plugin |
+  | NEXUS: `/nexus`, `/nexus-sprint`, `/nexus-micro`, `strategy/`, the `orchestrator` agent | See the next table |
+
+  | NEXUS runbook | Use instead |
+  |---|---|
+  | Market research sprint | `/deep-research` |
+  | Bug-fix checks | `/code-review` |
+  | Large parallel builds | `/batch` |
+  | Security audit of a branch | `/security-review` |
+  | Security audit of a whole repository | Anthropic's `claude-security` plugin: `/plugin install claude-security@claude-plugins-official` |
+  | Marketing campaign, performance investigation, UX improvement | No replacement |
+
+- **Worktrees:** Claude Code's own worktrees start from the remote default branch, not your local `HEAD`. Set `"worktree": {"baseRef": "head"}` in `.claude/settings.json` to keep the old behaviour (`new-goal-loop` and `project-onboard` now write it), and add `.claude/worktrees/` to `.gitignore`.
+- You can delete leftover `settings-snapshot-*.json` files in `~/.claude/projects/<project>/memory/audit/`; only the config tamper guard used them.
 - `tools/add_coordination_tools.py`, the one-off script that added the tool names removed above.
 
 ### Added
