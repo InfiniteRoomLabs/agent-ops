@@ -13,12 +13,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`orchestration-cost-policy`** covers effort levels, forks and passing a model to `Explore`.
 - `trend-watch` and `market-scan` use WebSearch and WebFetch instead of tools the plugin does not ship.
 - The ADHD output style describes its checklist without naming a task tool.
+- **Every agent's tool list names only tools an agent can use.** Ten names that did nothing (`LS`, `EnterPlanMode`, `ExitPlanMode`, `TaskOutput`, `TeamCreate`, `TeamDelete`, `TaskCreate`, `TaskGet`, `TaskUpdate`, `TaskList`) are gone. `code-reviewer`, `security-lead`, `reality-checker` and the testing agents gain Bash and Skill, so a reviewer can run `git diff` and a tester can run a test. All of those except `test-strategist` and `qa-triage-lead` no longer have the Agent tool.
+- Agents no longer claim to remember earlier runs; they keep no memory between them.
+- `competitor-scanner`, `lead-finder` and `tech-evaluator` use WebSearch and WebFetch instead of tools the plugin does not ship.
+- `/initialize-project-in-irl-beads` pre-approves its own script instead of everything run through `uv`.
 - `web-ui-automation-survey`, `web-ui-automation-components`, `likec4-dsl` and `manual-test` put their safety rules and index near the top and say to invoke the skill again after compaction.
 
 ### Fixed
 - `render-mermaid` works on Windows: it finds `npx.cmd`, says so when `npx` is missing, opens the result with the default viewer, and refuses a path that `cmd.exe` would interpret (`& | < > ^ % "`).
 - `secrets-sync` names the Entropy agent by its scoped name and says `bw-sync.sh` comes from your own infrastructure repository; the backfill reference names its agent by its scoped name.
 - The goal-loop workflow plan no longer says plugins cannot ship workflows.
+
+### Removed
+- `tools/add_coordination_tools.py`, the one-off script that added the tool names removed above.
 
 ## [agency-1.31.2] - 2026-11-30
 
