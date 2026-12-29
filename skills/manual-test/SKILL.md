@@ -19,6 +19,15 @@ A manual test is a defect's regression test that cannot run in the automated sui
 - One run per test per version. A second run is a second audited read and a second line; both stay in the record.
 - An empty `.results` file is an unrun test. The release gate treats it as a stop, not a pass.
 
+## Read-budget rules
+
+- Every tool call that touches the live system counts, including one that returns an error or raises a BLOCKED, and including a sign-in the server performs inside a call (state it in the header: "sign-in, if needed, happens inside step N and is counted there").
+- No polling, no sleep-and-retry, no `until` loops, no parallel calls to the same system.
+- Never open an individual item (message, document, record) or download anything unless the header names it as the thing under test.
+- A script with no budget line is not runnable; fix the header first.
+
+After compaction, invoke this skill again: only the start of it is carried over. In this file: where things live, the script format and template, the results format, then the procedures for **writing**, **running** and **retiring** a test, and the anti-patterns.
+
 ## Where things live
 
 `<testdir>/manual/`, where `<testdir>` is the directory the repo's automated tests already use (`test/` in amds-mcp, `tests/` in agent-ops); a repo with neither uses `tests/manual/`. Inside: `MT-<nnn>-<slug>.md` (the script) beside `MT-<nnn>-<slug>.results` (its log), same basename; `retired/` holds pairs an automated test replaced. `<nnn>` is three digits, allocated per repo in order (`ls <testdir>/manual/MT-*.md | sort | tail -1`), never reused; moving a pair to `retired/` does not free its id. `<slug>` is kebab-case and names the claim, not the bug date. `MT-001` is what CHANGELOG lines, `docs/bugs/` resolutions, and release notes cite. Placeholder values live outside the tree in the repo's gitignored `mise.local.toml` `[env]` block as `MT_<NAME>`; `mise exec -- printenv MT_<NAME>` from the repo root resolves one. A placeholder's resolved value also goes into the org redaction term list (`~/.claude/public-readiness-terms.txt`, read through `resolve-redaction-terms.py`) before the first commit that could mention it, so the repo's staged-index redaction check backs the run-time oracle below; a value too common to list (a city name) is caught by the run-time oracle only, and the Placeholders bullet says so. This skill is the only copy of the format; repos link to it, they do not paste it.
@@ -128,13 +137,6 @@ ts=2026-10-27T20:12:02Z test=MT-001 repo=amds-mcp result=BLOCKED version=0.1.2 b
 ## Procedure: retiring a test
 
 When the `Automate when:` condition is met and the automated test is merged, in the same commit: append `result=RETIRED note="replaced by <automated test path>"` to the `.results`, `git mv` both files to `<testdir>/manual/retired/`, CHANGELOG line under Removed. The release gate's glob never sees `retired/`; the history under it is the evidence the defect was watched across releases before it was automated.
-
-## Read-budget rules
-
-- Every tool call that touches the live system counts, including one that returns an error or raises a BLOCKED, and including a sign-in the server performs inside a call (state it in the header: "sign-in, if needed, happens inside step N and is counted there").
-- No polling, no sleep-and-retry, no `until` loops, no parallel calls to the same system.
-- Never open an individual item (message, document, record) or download anything unless the header names it as the thing under test.
-- A script with no budget line is not runnable; fix the header first.
 
 ## Anti-patterns
 

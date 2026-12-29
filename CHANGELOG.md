@@ -5,6 +5,21 @@ All notable changes to the agent-ops marketplace will be documented in this file
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- **`publish-package`, `release-prep`, `secrets-sync` and `project-onboard` now run only when you type them** (`disable-model-invocation`); asking in plain words no longer starts them. `publish-package` pre-approves read-only checks only, so publish, tag and push go through the normal permission flow. `render-mermaid` pre-approves its own script instead of all of Bash.
+- **Goal loop (`new-goal-loop`).** Each review lane writes its full report once, to its report file, and answers with the verdict, blocking findings and path; the `SendMessage` copy is gone. Lanes are dispatched without `name:`, so they run as subagents rather than teammates. The kick-off line carries a turn limit (`or stop after N turns`). The Haiku warning applies to Haiku 4.5 only. Repositories set up from the old templates keep the old text until you update them.
+- **`orchestration-cost-policy`** covers effort levels, forks and passing a model to `Explore`.
+- `trend-watch` and `market-scan` use WebSearch and WebFetch instead of tools the plugin does not ship.
+- The ADHD output style describes its checklist without naming a task tool.
+- `web-ui-automation-survey`, `web-ui-automation-components`, `likec4-dsl` and `manual-test` put their safety rules and index near the top and say to invoke the skill again after compaction.
+
+### Fixed
+- `render-mermaid` works on Windows: it finds `npx.cmd`, says so when `npx` is missing, and opens the result with the default viewer.
+- `secrets-sync` names the Entropy agent by its scoped name and says `bw-sync.sh` comes from your own infrastructure repository; the backfill reference names its agent by its scoped name.
+- The goal-loop workflow plan no longer says plugins cannot ship workflows.
+
 ## [agency-1.31.2] - 2026-11-30
 
 ### Fixed

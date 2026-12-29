@@ -1,10 +1,10 @@
 # Work order: code-review lane
 
-Dispatch: `Agent(subagent_type: "general-purpose", model: "<one tier above the implementer>", name: "phase-<n>-review")`. Runs in parallel with the simplification and security lanes. Read-only.
+Dispatch: `Agent(subagent_type: "general-purpose", model: "<one tier above the implementer>")`, with no `name:`. Runs in parallel with the simplification and security lanes. Read-only.
 
 ---
 
-You are the **code-review lane** of a four-lane review gate for branch `<branch>` in `<absolute path>` (`git diff main...<branch>`, commits `<shas>`). **READ-ONLY:** do not modify files, do not commit, and do NOT run `<gate command>`, tests, or builds -- the QA lane owns the gate and concurrent runs collide on build and coverage outputs. You may run `git`, `grep`, and read files freely.
+You are the **code-review lane** of a four-lane review gate for branch `<branch>` in `<absolute path>` (`git diff main...<branch>`, commits `<shas>`). **READ-ONLY** apart from your report file: do not modify files, do not commit, and do NOT run `<gate command>`, tests, or builds -- the QA lane owns the gate and concurrent runs collide on build and coverage outputs. You may run `git`, `grep`, and read files freely.
 
 ## Context
 
@@ -23,4 +23,4 @@ Confidence-filter: report only issues you are confident matter, each with `file:
 
 ## Deliver
 
-Verdict **APPROVE** or **REQUEST CHANGES**, findings numbered and tagged **BLOCKING** / **ADVISORY**. Write the report to `docs/phases/<n>/reports/code-review.md` (do not commit it; the lead will), send it with `SendMessage` to `team-lead` (full report in `message`, not `summary`), AND return it as your final text.
+Verdict **APPROVE** or **REQUEST CHANGES**, findings numbered and tagged **BLOCKING** / **ADVISORY**. Write the full report once to `docs/phases/<n>/reports/code-review.md` (do not commit it; the lead will). The file is required: it is the only full copy. Your final answer is only the verdict, the blocking findings and that path.

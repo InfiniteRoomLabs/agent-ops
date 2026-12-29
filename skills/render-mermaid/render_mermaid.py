@@ -63,11 +63,18 @@ def _render(src: Path, fmt: str) -> Path:
         typer.echo(f"format must be one of {VALID_FORMATS}", err=True)
         raise typer.Exit(2)
 
+    # Resolve through PATH: on Windows npx is npx.cmd, which subprocess cannot
+    # start by the bare name.
+    npx = shutil.which("npx")
+    if not npx:
+        typer.echo("npx not found on PATH -- install Node.js (it ships npx)", err=True)
+        raise typer.Exit(1)
+
     out = _output_dir() / f"{src.stem}.{fmt}"
     cfg = _puppeteer_config()
 
     cmd = [
-        "npx", "-y", "-p", "@mermaid-js/mermaid-cli",
+        npx, "-y", "-p", "@mermaid-js/mermaid-cli",
         "mmdc",
         "-i", str(src),
         "-o", str(out),
@@ -84,7 +91,15 @@ def _render(src: Path, fmt: str) -> Path:
 
 
 def _open_detached(path: Path) -> None:
-    """xdg-open the file, fully detached so the agent's shell can return."""
+    """Open the file, fully detached so the agent's shell can return."""
+    if sys.platform == "win32":
+        try:
+            os.startfile(str(path))
+        except OSError as exc:
+            typer.echo(f"rendered: {path} (could not open it: {exc})", err=True)
+            return
+        typer.echo(f"opened: {path}", err=True)
+        return
     if not shutil.which("xdg-open"):
         typer.echo(f"rendered: {path} (no xdg-open available)", err=True)
         return
@@ -105,7 +120,7 @@ def from_file(
         str, typer.Option("--format", "-f", help="pdf | svg | png")
     ] = DEFAULT_FORMAT,
     open_after: Annotated[
-        bool, typer.Option("--open/--no-open", help="Open with xdg-open after render.")
+        bool, typer.Option("--open/--no-open", help="Open the file after render.")
     ] = True,
 ) -> None:
     """Render a mermaid file to an image or PDF and open it."""
@@ -128,7 +143,7 @@ def from_stdin(
         str, typer.Option("--format", "-f", help="pdf | svg | png")
     ] = DEFAULT_FORMAT,
     open_after: Annotated[
-        bool, typer.Option("--open/--no-open", help="Open with xdg-open after render.")
+        bool, typer.Option("--open/--no-open", help="Open the file after render.")
     ] = True,
 ) -> None:
     """Read mermaid source from stdin, render, and open."""

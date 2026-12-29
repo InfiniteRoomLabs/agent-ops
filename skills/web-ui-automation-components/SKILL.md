@@ -15,6 +15,10 @@ Turn a survey report (the kind the `web-ui-automation-survey` skill writes) into
 
 The shape follows the report's own idea: **Page → (is comprised of) → Components → (are comprised of) → other Components + Elements**. A page is simply the top-level component of its route.
 
+After compaction, invoke this skill again: only the start of it is carried over.
+
+Two safety rules hold throughout (§3, rules 9 and 10): every write is off until the caller turns it on, and nothing from the surveyed account is baked into the code. In this file: §1-3 report, layout and rules; §4 checks; §5 delivery; at the end, **Core files** (copy them as they are), **Example** and **Selector check** (the script for check 2).
+
 ## 1. Read the report
 
 The report is the spec. Build from it, not from memory of the survey.

@@ -17,6 +17,10 @@ The request usually names the app or the tab, and that is enough to begin. Ask f
 
 This is a long job and your context may be compacted on the way. Keep a task list (one item per step and per group of pages) and keep the notes file current: it is what lets the work resume and what the report is checked against.
 
+After compaction, invoke this skill again: only the start of it is carried over.
+
+In this file: ground rules (next); §1-6 set-up, helpers, recon, inventory, page visits and code reading; §7 tool quirks; §8 report structure; §9 checks before delivery; **Survey helpers** (the script that step 2 runs) at the end.
+
 ## Ground rules
 
 You are inside someone's real account, so the survey has to leave it exactly as it was found.
@@ -27,7 +31,7 @@ You are inside someone's real account, so the survey has to leave it exactly as 
 - **Open a dialog only to capture it**, and only when opening it is harmless. Close with Cancel or Escape, never Enter, which often confirms. Do not trigger native browser dialogs (alert, confirm, a leave-page prompt): they freeze the browser tool.
 - **Edit a field only where the form has an explicit Save step**, only to reveal a dependent control, and put the old value back before leaving. If fields save as they change, do not edit them.
 - **Never sign in for the person.** If a login page appears or the session expires mid-survey, stop, ask them to sign in, then continue from your notes.
-- **Keep secrets and personal data out of the report.** Pages hold more than they show: passwords in plain text inputs, credentials inside link URLs, bearer tokens in client state. Raw findings live only in the scratch notes. The report names the product and its public host, and uses placeholders for everything that identifies this person's tenant, account or records (`{tenant}`, `{patientId}`, `{serverName}`, `{ip}`), including the host when it is specific to their tenant. Never copy raw notes to a project, to memory or to delivered files.
+- **Keep secrets and personal data out of the report.** Pages hold more than they show: passwords in plain text inputs, credentials inside link URLs, bearer tokens in client state. Raw findings live only in the scratch notes. The report names the product and its public host, and uses placeholders for everything that identifies this person's tenant, account or records (`{tenant}`, `{patientId}`, `{serverName}`, `{ip}`), including the host when it is specific to their tenant. Never copy raw notes to a project, to memory or to delivered files. Before delivery, grep the report for every line of `identifiers.txt` (step 1): zero hits.
 - **Say how you know.** Label every page and feature **Verified** (seen live), **Inferred** (read from the bundle, translations or API but not rendered for this account), **Not exercised** (deliberately not clicked) or **Not verified** (tried, and the app failed; say how). The person will plan real automation from this, so a selector reconstructed from a template has to look like a guess.
 - The app may log every view in an audit trail. Visit each page once and do everything for it in that visit; do not reload or poll in loops.
 - If something you did turns out to have changed state, stop and tell the person exactly what happened.

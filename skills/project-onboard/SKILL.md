@@ -1,6 +1,7 @@
 ---
 name: project-onboard
 description: Use when setting up a new repository or bringing an existing one up to Infinite Room Labs conventions -- routes to the template-repo cut-and-fill flow for new repos, applies the harness/toolchain delta to existing ones, and hands off to /new-goal-loop.
+disable-model-invocation: true
 tags:
   function: [engineering, operations]
   scenario: [project-setup]
