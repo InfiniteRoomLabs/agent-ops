@@ -17,9 +17,9 @@ def read_stdin() -> str:
     return buffer.read().decode("utf-8", errors="replace")
 
 
-def read_shell_call() -> tuple[str, str]:
-    """(command, cwd) from a Bash or PowerShell hook payload; missing fields
-    are empty. Raises ValueError when the payload is malformed."""
+def read_shell_call() -> tuple[str, str, bool]:
+    """(command, cwd, is PowerShell) from a Bash or PowerShell hook payload;
+    missing fields are empty. Raises ValueError when the payload is malformed."""
     payload = json.loads(read_stdin())
     if not isinstance(payload, dict):
         raise ValueError("hook payload is not a JSON object")
@@ -29,7 +29,7 @@ def read_shell_call() -> tuple[str, str]:
     command, cwd = tool_input.get("command", ""), payload.get("cwd", "")
     if not isinstance(command, str) or not isinstance(cwd, str):
         raise ValueError("command and cwd must be strings")
-    return command, cwd
+    return command, cwd, payload.get("tool_name") == "PowerShell"
 
 
 def print_context(event: str, messages: list[str]) -> None:

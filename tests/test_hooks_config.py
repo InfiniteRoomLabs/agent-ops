@@ -89,11 +89,15 @@ def test_every_named_file_exists() -> None:
     ],
 )
 def test_git_guards_cover_both_shells(event: str, script: str, arguments: list[str]) -> None:
-    assert _filters(event, script, *arguments) == {"Bash(git *)", "PowerShell(git *)"}
+    """The leading `*` also covers `sudo git`, `/usr/bin/git` and `env git`,
+    which the scripts recognize."""
+    assert _filters(event, script, *arguments) == {"Bash(*git *)", "PowerShell(*git *)"}
 
 
 def test_bd_guard_covers_both_shells_and_fails_closed() -> None:
-    assert _filters("PreToolUse", "irl_beads.py", "guard") == {"Bash(*bd *)", "PowerShell(*bd *)"}
+    assert _filters("PreToolUse", "irl_beads.py", "guard") == {
+        f"{shell}(*{program} *)" for shell in ("Bash", "PowerShell") for program in ("bd", "bd.exe")
+    }
     for event, _, handler in _handlers():
         if event == "PreToolUse" and _script(handler) == "irl_beads.py":
             assert handler["onFailure"] == "block", handler

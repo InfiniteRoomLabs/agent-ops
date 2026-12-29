@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
 sys.path.insert(0, str(Path(__file__).parent))
 from _shared.git_ops import (  # noqa: E402
+    UNREADABLE_REPO_MESSAGE,
     get_repo_root,
     get_staged_files,
     resolve_repo_roots,
@@ -329,16 +330,16 @@ def find_violations(
 def post() -> int:
     """PostToolUse hook: warn if staged files match ignored patterns after git add."""
     try:
-        command, cwd = read_shell_call()
+        command, cwd, powershell = read_shell_call()
     except ValueError:
         return 0
 
-    if not runs_git_command(command, "add"):
+    if not runs_git_command(command, "add", powershell):
         return 0
 
     warnings: list[str] = []
-    for root in resolve_repo_roots(command, cwd, "add"):
-        staged = get_staged_files(root)
+    for root in resolve_repo_roots(command, cwd, "add", powershell):
+        staged = get_staged_files(root) if root else []
         if not staged:
             continue
         for filepath, pat in find_violations(staged, root):
@@ -359,18 +360,20 @@ def post() -> int:
 def pre() -> int:
     """PreToolUse hook: block commit if staged files match ignored patterns."""
     try:
-        command, cwd = read_shell_call()
+        command, cwd, powershell = read_shell_call()
     except ValueError:
         return 0
 
-    if not runs_git_command(command, "commit"):
+    if not runs_git_command(command, "commit", powershell):
         return 0
 
     # Every repo the commit may run in is judged; the stricter result wins
     # (an optional `cd X; git commit` hop may leave git in the session repo).
-    roots = resolve_repo_roots(command, cwd, "commit")
+    roots = resolve_repo_roots(command, cwd, "commit", powershell)
     lines: list[str] = []
     for root in roots:
+        if root is None:
+            continue
         staged = get_staged_files(root)
         where = f"{root}: " if len(roots) > 1 else ""
         lines.extend(
@@ -378,6 +381,9 @@ def pre() -> int:
             for fp, pat in find_violations(staged, root)
         )
     if not lines:
+        if None in roots:
+            note = UNREADABLE_REPO_MESSAGE.format(guard="commit", what="commit")
+            print_context("PreToolUse", [note])
         return 0
 
     print(

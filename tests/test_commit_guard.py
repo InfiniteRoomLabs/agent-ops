@@ -236,8 +236,8 @@ def fire(
 ) -> Callable[..., tuple[int, str, str]]:
     """Run `pre` or `post` on a payload; returns (exit code, stdout, stderr)."""
 
-    def _fire(event: str, command: str, cwd: Path) -> tuple[int, str, str]:
-        payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
+    def _fire(event: str, command: str, cwd: Path, tool: str = "Bash") -> tuple[int, str, str]:
+        payload = {"tool_name": tool, "tool_input": {"command": command}, "cwd": str(cwd)}
         monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
         code = commit_guard.main([event])
         out = capsys.readouterr()
@@ -281,6 +281,38 @@ def test_pre_judges_the_repo_named_by_dash_c(git_repo: Path, tmp_path: Path, fir
     code, _, err = fire("pre", f'git -C "{other}" commit -m x', git_repo)
     assert code == 2
     assert ".env" in err
+
+
+@pytest.mark.parametrize(
+    "tool,command",
+    [
+        ("Bash", 'bd close a-1 --reason "see \\"PR #12\\"" && git commit -m "x"'),
+        ("Bash", 'bd close a --reason "say \\"don\'t\\" x" && git commit -m "it\'s"'),
+        ("Bash", "echo $'don\\'t # x' && git commit -m y"),
+        ("Bash", "\\git commit -m x"),
+        ("PowerShell", 'Write-Host "see `"PR #12`""; git commit -m "x"'),
+    ],
+)
+def test_pre_sees_a_commit_behind_an_escaped_quote(
+    git_repo: Path, fire, tool: str, command: str
+) -> None:
+    _stage(git_repo, ".env")
+    assert fire("pre", command, git_repo, tool)[0] == 2
+
+
+def test_pre_says_when_it_cannot_read_the_repo(git_repo: Path, fire) -> None:
+    """The session repo's staged .env is not part of that commit."""
+    _stage(git_repo, ".env")
+    code, out, err = fire("pre", 'git -C "$AGENT_OPS_UNSET" commit -m x', git_repo)
+    assert (code, err) == (0, "")
+    output = json.loads(out)["hookSpecificOutput"]
+    assert output["hookEventName"] == "PreToolUse"
+    assert output["additionalContext"].startswith("[commit-guard] Not checked:")
+
+
+def test_post_ignores_a_repo_it_cannot_read(git_repo: Path, fire) -> None:
+    _stage(git_repo, ".env")
+    assert fire("post", 'git -C "$AGENT_OPS_UNSET" add .', git_repo) == (0, "", "")
 
 
 def test_pre_allows_clean_commit_silently(git_repo: Path, fire) -> None:

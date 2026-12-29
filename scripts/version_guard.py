@@ -29,6 +29,7 @@ from _shared.dotted import resolve_dotted  # noqa: E402
 from _shared.git_ops import (  # noqa: E402
     PROTECTED_BRANCHES_DEFAULT,
     STAGING_SEPARATION_MESSAGE,
+    UNREADABLE_REPO_MESSAGE,
     get_current_branch,
     get_latest_tag,
     resolve_repo_roots,
@@ -433,10 +434,10 @@ def check(project_dir: str | None = None, dry_run: bool = False) -> int:
 
 def hook() -> int:
     """Claude Code PreToolUse hook entry point. Reads JSON from stdin."""
-    cmd, cwd = read_shell_call()
+    cmd, cwd, powershell = read_shell_call()
 
-    is_commit = runs_git_command(cmd, "commit")
-    is_tag_cmd = runs_git_command(cmd, "tag")
+    is_commit = runs_git_command(cmd, "commit", powershell)
+    is_tag_cmd = runs_git_command(cmd, "tag", powershell)
 
     if not is_commit and not is_tag_cmd:
         return 0
@@ -445,9 +446,20 @@ def hook() -> int:
     # <path>` hops or `git -C <path>`), not the hook process cwd. An optional
     # hop (`cd X; git ...`) yields several; each is judged and the stricter
     # result wins.
+    self_staging = is_commit and stages_at_commit_time(cmd, powershell)
     advice: list[str] = []
-    for project_dir in resolve_repo_roots(cmd, cwd, "commit|tag"):
-        result = _judge_repo(cmd, project_dir, is_commit=is_commit, is_tag_cmd=is_tag_cmd)
+    for project_dir in resolve_repo_roots(cmd, cwd, "commit|tag", powershell):
+        if project_dir is None:
+            what = "commit" if is_commit else "tag"
+            advice.append(UNREADABLE_REPO_MESSAGE.format(guard="version", what=what))
+            continue
+        result = _judge_repo(
+            cmd,
+            project_dir,
+            is_commit=is_commit,
+            is_tag_cmd=is_tag_cmd,
+            self_staging=self_staging,
+        )
         if not result.allowed:
             print(result.message, file=sys.stderr)
             return 2
@@ -459,7 +471,7 @@ def hook() -> int:
 
 
 def _judge_repo(
-    cmd: str, project_dir: Path, *, is_commit: bool, is_tag_cmd: bool
+    cmd: str, project_dir: Path, *, is_commit: bool, is_tag_cmd: bool, self_staging: bool
 ) -> EvalResult:
     """Judge `cmd` against one candidate repo."""
     config = load_config(project_dir)
@@ -467,11 +479,7 @@ def _judge_repo(
 
     # Block staging-at-commit-time forms (combined add+commit, -a/-am/--all),
     # but only where the guard has something to enforce: protected branches.
-    if (
-        is_commit
-        and stages_at_commit_time(cmd)
-        and re.match(config.protected_branches, branch)
-    ):
+    if self_staging and re.match(config.protected_branches, branch):
         return EvalResult(False, STAGING_SEPARATION_MESSAGE.format(guard="version"))
 
     # Extract commit message for release detection.
