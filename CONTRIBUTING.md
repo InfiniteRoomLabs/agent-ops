@@ -69,7 +69,7 @@ Before you open a pull request:
 
 ```bash
 uv run pytest
-for target in . plugins/*/; do claude plugin validate --strict "$target"; done
+for target in . plugins/*/; do claude plugin validate --strict "$target" || break; done
 ```
 
 [TESTING.md](TESTING.md) has the testing standards and shows how to fire a hook by hand.

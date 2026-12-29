@@ -13,9 +13,11 @@ Version 2.0.0, now a release candidate. One plugin became five, and what Claude 
 
 **After the update, the guard hooks do not run until you install `repo-guards`.** `agency` keeps only the agents, `market-scan` and `trend-watch`.
 
+Keep this order, so that no repository is without guards in between. If auto-update is on for this marketplace, `agency` may update itself before you start; your repositories then have no guards until you finish step 2.
+
 1. Refresh the marketplace (`claude plugin marketplace update infinite-room-labs`), then install what you want: `claude plugin install core@infinite-room-labs`, and the same for `workbench` or `irl`.
-2. In each repository that relied on the guards, replace `agency@infinite-room-labs` with `repo-guards@infinite-room-labs` in `.claude/settings.json`, and run `claude plugin install repo-guards@infinite-room-labs --scope project` there.
-3. If you do not use the agents, run `claude plugin uninstall agency@infinite-room-labs`. They cost about 12,000 tokens in every session.
+2. In each repository that relied on the guards, add `"repo-guards@infinite-room-labs": true` under `enabledPlugins` in `.claude/settings.json`, and run `claude plugin install repo-guards@infinite-room-labs --scope project` there. Remove the `agency` line only where you do not use the agents.
+3. Update `agency`: `claude plugin update agency@infinite-room-labs --scope user`, and with `--scope project` in each clone where you installed it for the project. Until then 1.x stays installed and every guard runs twice. If you do not use the agents, run `claude plugin uninstall agency@infinite-room-labs` instead, with the same scopes; without `--scope` it acts on your user only. The agents cost about 12,000 tokens in every session. Then start a new session.
 4. Change `"outputStyle": "agency:ADHD Accessibility"` to `"core:ADHD Accessibility"`. The old name silently gives you the default style.
 5. Replace the old prefix in your own `CLAUDE.md` files, scripts and permission rules. The README has the full table.
 6. If you use worktrees, set `"worktree": {"baseRef": "head"}` in `.claude/settings.json` to keep starting them from your local `HEAD`, and add `.claude/worktrees/` to `.gitignore`. Claude Code's own worktrees start from the remote default branch. `new-goal-loop` and `project-onboard` now write the setting.

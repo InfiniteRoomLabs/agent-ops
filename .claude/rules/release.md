@@ -11,7 +11,7 @@ paths:
 
 The five plugins share one version. It is in their `plugin.json` files and nowhere else: not in `marketplace.json`, and `pyproject.toml` stays at `0.0.0`. Never edit it by hand.
 
-**Merging to `main` is what ships.** The marketplace is read from `main`, and users get an update when the version in a manifest changes, a pre-release included. The tags only mark it.
+**Merging to `main` is what ships.** The marketplace is read from `main`, and users get an update when the version in a manifest changes, a pre-release included. The tags only mark it. So a release candidate stays on its branch until it has been tested; try it from there with `claude --plugin-dir plugins/<name>`.
 
 ## Which number
 
@@ -33,17 +33,20 @@ The five plugins share one version. It is in their `plugin.json` files and nowhe
 
    ```bash
    uv run pytest
-   for target in . plugins/*/; do claude plugin validate --strict "$target"; done
+   for target in . plugins/*/; do claude plugin validate --strict "$target" || break; done
    ```
 
 4. Commit as `release: v2.1.0`, and merge to `main` by pull request.
-5. On the merged `main`, tag every plugin. Add `--dry-run` first to see what it would do.
+5. On the merged `main`, tag every plugin. The command tags whatever is checked out, so switch first. Use `--dry-run` in place of `--push` to see what it would do.
 
    ```bash
-   for name in core repo-guards irl workbench agency; do claude plugin tag "plugins/$name" --push; done
+   git switch main && git pull --ff-only &&
+   for name in core repo-guards irl workbench agency; do
+     claude plugin tag "plugins/$name" --push || break
+   done
    ```
 
-   This makes tags such as `core--v2.1.0`. Tags from 1.x are `v1.31.2`.
+   This makes tags such as `core--v2.1.0`. Tags from 1.x are `v1.31.2`. If it stops part-way, fix the cause and run it for the remaining plugins only: it refuses a tag that exists.
 
 ## Changelog entries
 

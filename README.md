@@ -57,6 +57,8 @@ Commit this as `.claude/settings.json` in the repository, or merge it into the f
 }
 ```
 
+If the repository's `.gitignore` ignores `.claude/`, change that line to `.claude/*` and add `!.claude/settings.json` below it. Otherwise git never sees the file.
+
 These settings enable the plugins but do not install them. In each clone, run this once per plugin:
 
 ```bash
@@ -69,12 +71,17 @@ If you want the agents in a few repositories only, install `agency` with `--scop
 
 ## Moving from 1.x
 
+Keep this order: the old hooks run until step 4, so no repository is without guards in between. **If auto-update is on for this marketplace, `agency` may update itself before you start. Your repositories then have no guards until you finish step 3.**
+
 1. Refresh the marketplace: `claude plugin marketplace update infinite-room-labs`.
 2. Install the plugins you want: `claude plugin install core@infinite-room-labs`, and the same for `workbench` or `irl`.
-3. In each repository that relied on the guards, replace `agency@infinite-room-labs` with `repo-guards@infinite-room-labs` in `.claude/settings.json`, and install it there (see above).
-4. If you do not use the agents, remove them: `claude plugin uninstall agency@infinite-room-labs`.
-5. If you use the output style, change `"outputStyle": "agency:ADHD Accessibility"` to `"core:ADHD Accessibility"`. The old name falls back to the default style with no warning.
-6. Replace the old prefix where you wrote it yourself: `CLAUDE.md` files, scripts, and permission rules.
+3. In each repository that relied on the guards, add `"repo-guards@infinite-room-labs": true` under `enabledPlugins` in `.claude/settings.json`, and install it there: `claude plugin install repo-guards@infinite-room-labs --scope project`. Remove the `agency@infinite-room-labs` line only where you do not use the agents.
+4. Bring `agency` to 2.0. Until you do, 1.x stays installed and every guard runs twice.
+   - If you use the agents, run `claude plugin update agency@infinite-room-labs --scope user`. In each clone where you installed it for the project, run it with `--scope project`.
+   - If you do not, run `claude plugin uninstall agency@infinite-room-labs`. That removes it for your user only; in each clone where you installed it for the project, add `--scope project`.
+5. Start a new session. A running one keeps the old hooks.
+6. If you use the output style, change `"outputStyle": "agency:ADHD Accessibility"` to `"core:ADHD Accessibility"`. The old name falls back to the default style with no warning.
+7. Replace the old prefix where you wrote it yourself: `CLAUDE.md` files, scripts, and permission rules.
 
 A part keeps its name and changes its prefix. `/new-goal-loop` still works; the full name is now `workbench:new-goal-loop`.
 
