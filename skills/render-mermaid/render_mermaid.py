@@ -58,6 +58,22 @@ def _puppeteer_config() -> Path:
     return cfg
 
 
+CMD_METACHARACTERS = '&|<>^%"'
+
+
+def _refuse_cmd_characters(path: Path) -> None:
+    """On Windows npx is a .cmd file, so cmd.exe parses the arguments again."""
+    if sys.platform != "win32":
+        return
+    bad = sorted(set(str(path)) & set(CMD_METACHARACTERS))
+    if bad:
+        typer.echo(
+            f"refusing path {path}: cmd.exe would interpret {' '.join(bad)} -- rename the file or folder",
+            err=True,
+        )
+        raise typer.Exit(2)
+
+
 def _render(src: Path, fmt: str) -> Path:
     if fmt not in VALID_FORMATS:
         typer.echo(f"format must be one of {VALID_FORMATS}", err=True)
@@ -72,6 +88,8 @@ def _render(src: Path, fmt: str) -> Path:
 
     out = _output_dir() / f"{src.stem}.{fmt}"
     cfg = _puppeteer_config()
+    for path in (src, out, cfg):
+        _refuse_cmd_characters(path)
 
     cmd = [
         npx, "-y", "-p", "@mermaid-js/mermaid-cli",
@@ -152,6 +170,7 @@ def from_stdin(
         typer.echo("stdin was empty -- pass mermaid source on stdin", err=True)
         raise typer.Exit(1)
     tmp = Path(tempfile.gettempdir()) / f"{name or 'diagram'}.mmd"
+    _refuse_cmd_characters(tmp)
     tmp.write_text(src_text, encoding="utf-8")
     out = _render(tmp, fmt)
     if open_after:

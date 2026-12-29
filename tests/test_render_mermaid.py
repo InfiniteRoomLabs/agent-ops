@@ -4,6 +4,7 @@ the rendered file is opened (no Node, no viewer)."""
 from __future__ import annotations
 
 import importlib.util
+import io
 import subprocess
 from pathlib import Path
 
@@ -52,6 +53,59 @@ def test_render_without_npx_says_so(
     assert exc.value.exit_code != 0
     assert "npx not found" in capsys.readouterr().err
     assert calls == []
+
+
+@pytest.mark.parametrize("char", ["&", "|", "<", ">", "^", "%", '"'])
+def test_windows_refuses_an_input_path_cmd_would_interpret(
+    monkeypatch: pytest.MonkeyPatch, calls: list[list[str]], capsys: pytest.CaptureFixture[str], char: str
+) -> None:
+    monkeypatch.setattr(rm.sys, "platform", "win32")
+    monkeypatch.setattr(rm.shutil, "which", lambda name: "C:/node/npx.cmd")
+
+    with pytest.raises(typer.Exit) as exc:
+        rm._render(Path(f"a{char}b.mmd"), "pdf")
+
+    assert exc.value.exit_code != 0
+    assert "cmd.exe" in capsys.readouterr().err
+    assert calls == []
+
+
+def test_windows_refuses_an_output_path_cmd_would_interpret(
+    monkeypatch: pytest.MonkeyPatch, calls: list[list[str]], capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    monkeypatch.setattr(rm.sys, "platform", "win32")
+    monkeypatch.setattr(rm.shutil, "which", lambda name: "C:/node/npx.cmd")
+    monkeypatch.setattr(rm, "_output_dir", lambda: tmp_path / "R&D")
+
+    with pytest.raises(typer.Exit):
+        rm._render(Path("d.mmd"), "pdf")
+
+    assert "R&D" in capsys.readouterr().err
+    assert calls == []
+
+
+def test_other_platforms_accept_those_characters(monkeypatch: pytest.MonkeyPatch, calls: list[list[str]]) -> None:
+    monkeypatch.setattr(rm.sys, "platform", "linux")
+    monkeypatch.setattr(rm.shutil, "which", lambda name: "/usr/bin/npx")
+
+    rm._render(Path("R&D.mmd"), "pdf")
+
+    assert len(calls) == 1
+
+
+def test_windows_refuses_a_stdin_name_before_writing_it(
+    monkeypatch: pytest.MonkeyPatch, calls: list[list[str]], capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    # "|" cannot be in a Windows file name, so the write would fail first.
+    monkeypatch.setattr(rm.sys, "platform", "win32")
+    monkeypatch.setattr(rm.sys, "stdin", io.StringIO("graph TD; A-->B"))
+    monkeypatch.setattr(rm.tempfile, "gettempdir", lambda: str(tmp_path))
+
+    with pytest.raises(typer.Exit):
+        rm.from_stdin(name="a|b", fmt="pdf", open_after=False)
+
+    assert "cmd.exe" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_windows_opens_with_startfile(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

@@ -1,7 +1,7 @@
 ---
 name: irl-beads
 description: Use when a repository tracks work in beads (bd) on the IRL homelab Dolt service, or should - setting a project up, bd reporting access denied or cannot connect, backfilling issues from a repo's history, or moving a local beads database to the homelab. Scripts do the work; this skill says which one to run.
-allowed-tools: Bash, Read, Glob, Grep, Agent
+allowed-tools: Bash(uv run ${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py status *), Bash(uv run ${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py verify *), Bash(uv run ${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads.py init --dry-run *), Bash(uv run ${CLAUDE_PLUGIN_ROOT}/scripts/irl_beads_history.py import --dry-run *), Bash(bd ready *), Bash(bd show *), Bash(bd search *), Bash(bd list *), Bash(bd prime --export), Read, Glob, Grep, Agent
 tags:
   function: [engineering, operations]
   scenario: [project-setup, issue-tracking, history-backfill]

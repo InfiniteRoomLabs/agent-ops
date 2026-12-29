@@ -30,7 +30,7 @@ With ADHD mode active, Claude will:
 
 ### 1. Micro-Chunking
 
-Breaks every task into the smallest possible steps. Each todo item targets under 5 minutes. Never presents more than 3 action items at once. Uses `TodoWrite` aggressively so nothing lives only in prose.
+Breaks every task into the smallest possible steps. Each checklist item targets under 5 minutes. Never presents more than 3 action items at once. Keeps a short checklist in the reply so nothing lives only in prose (and uses a task tool as well only if the session has one).
 
 **Without**: "Here's the plan: set up the database, create the migration, write the model, add validation, create the API endpoint, write tests, and update the docs."
 
@@ -79,7 +79,7 @@ After a tangent: "Back to user auth -- we were on step 3/5 (session middleware).
 
 ### 7. Anti-Rabbit-Hole Guardrails
 
-Detects tangents and flags them immediately. Offers to park them in a separate "Parked" todo group (visible but not blocking). Calls out scope creep explicitly.
+Detects tangents and flags them immediately. Offers to park them in a one-line "Parked:" list (visible but not blocking). Calls out scope creep explicitly.
 
 **Example**: "That's a tangent -- want to park it or switch? (Parking keeps it tracked without derailing the current task.)"
 
