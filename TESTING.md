@@ -3,8 +3,9 @@
 How testing works in agent-ops, the standards we hold code to, and the manual
 end-to-end checks we haven't automated yet.
 
-The testable surface here is `scripts/*.py` (the guards, hooks, and tooling). The
-agent/skill/command Markdown files are not unit-tested.
+The testable surface here is the Python: `plugins/*/scripts/` (the guards and hooks), the
+scripts some skills carry, and `tools/`. What agents, skills and commands say is not tested,
+but their frontmatter, links, names and pre-approved commands are.
 
 ## Running the suite
 
@@ -13,32 +14,46 @@ uv run pytest                                   # everything
 uv run pytest tests/test_changelog_guard.py -q  # one file
 ```
 
-Config lives in `pyproject.toml`: `testpaths = ["tests"]`, `pythonpath = ["scripts"]`,
-and the dev dependency group pins `pytest>=8`. `.github/workflows/test.yml` runs the suite
-on every pull request and on pushes to `main`. It also runs `claude plugin validate .`
-with a pinned Claude Code version; run that locally after changing a manifest or
-`hooks/hooks.json`.
+Config lives in `pyproject.toml`: `testpaths = ["tests"]`, a `pythonpath` with the script
+folders of `repo-guards` and `irl` and with `tools`, and a dev dependency group with
+`pytest>=8`. `.github/workflows/test.yml` runs the suite on every pull request and on pushes
+to `main`. It also runs `claude plugin validate --strict` on the marketplace file and on
+each plugin, with a pinned Claude Code version. Run that locally after changing a manifest
+or a `hooks.json`:
+
+```bash
+for target in . plugins/*/; do claude plugin validate --strict "$target"; done
+```
 
 ## Layout & conventions
 
-- `tests/test_<script>.py` mirrors `scripts/<script>.py`. Name mapping: take the basename,
-  drop `.py`, replace `-` with `_`, prepend `test_`.
+- All tests are in the root `tests/`, so they are not shipped with a plugin.
+- `tests/test_<script>.py` tests `<script>.py`, whichever plugin it is in. Name mapping: take
+  the basename, drop `.py`, replace `-` with `_`, prepend `test_`.
   - `changelog-guard.py` -> `tests/test_changelog_guard.py`
-  - `auto-tag.py` -> `tests/test_auto_tag.py`
-- `scripts/_shared/*.py` library modules use a different convention:
+  - `set_version.py` -> `tests/test_set_version.py`
+- The library modules in `plugins/repo-guards/scripts/_shared/` use a different convention:
   `tests/test_shared_<name>.py` (e.g. `_shared/git_ops.py` -> `test_shared_git_ops.py`).
+- `tests/plugin_layout.py` says where the plugins are. Use it instead of building paths.
 - Hyphenated script names can't be imported normally. Load them via
   `importlib.util.spec_from_file_location` -- see the pattern at the top of
   `tests/test_changelog_guard.py`.
 - Scripts carry their runtime deps as PEP 723 inline metadata (`# /// script`) so
-  `uv run scripts/x.py` self-resolves. `pyproject.toml` mirrors those deps only so the
+  `uv run <script>.py` self-resolves. `pyproject.toml` mirrors those deps only so the
   editor's language server can resolve imports.
 - Shared fixtures live in `tests/conftest.py`: `git_repo` (inits a repo on `main` with an
   initial commit), `tagged_repo` (adds `v1.0.0`), `repo_with_manifest` (adds a
   `package.json`).
 - Renaming a script: rename its test in the same commit. Standard S1 fails otherwise.
-- `tests/test_hooks_config.py` checks `hooks/hooks.json` itself: how each hook is
-  launched, which tool calls start it, and that every script it names exists.
+- Tests that look at the plugins as a whole:
+  - `test_hooks_config.py`: every `hooks.json` -- how each hook is launched, which tool calls
+    start it, that its script exists, and that it is in the right plugin.
+  - `test_manifests.py`: the marketplace file, the shared version, and the changelog heading
+    for it.
+  - `test_self_contained.py`: no plugin names a file outside its folder, and each script
+    starts from a copy of its plugin alone.
+  - `test_references.py`: links, full names such as `agency:market-scan`, and the tables in
+    `README.md`.
 
 ## Testing hook entrypoints
 
@@ -53,20 +68,20 @@ a hook directly:
 
 ```bash
 echo '{"tool_name":"Bash","tool_input":{"command":"git push origin main"}}' \
-  | uv run scripts/changelog-guard.py hook
+  | uv run plugins/repo-guards/scripts/changelog-guard.py hook
 ```
 
 Claude never sees the stderr of a hook that exits `0`. Advice on an allowed call goes to
-stdout as one JSON object, printed with `print_context` from `scripts/_shared/hook_io.py`;
+stdout as one JSON object, printed with `print_context` from `_shared/hook_io.py`;
 assert on the parsed object. Read payloads with that module's `read_stdin` or
 `read_shell_call`, which decode UTF-8 on every platform.
 
 ## Testing standards
 
-The bar for code in `scripts/`. S1 is a test in the suite (see below); the rest are
+The bar for all Python here. S1 is a test in the suite (see below); the rest are
 enforced in review.
 
-- **S1 - Coverage.** Every top-level `scripts/*.py` has its `tests/test_<name>.py`.
+- **S1 - Coverage.** Every script in a plugin or in `tools/` has its `tests/test_<name>.py`.
   S1 enforces *existence*, not quality -- a stub test passes it but fails S2-S4 in
   review.
 - **S2 - Pure core, thin adapter.** Put logic in functions that return data or
@@ -84,9 +99,8 @@ enforced in review.
 
 ### How S1 enforcement works (and how to opt out)
 
-`test_every_script_has_a_test_file` in `tests/test_hooks_config.py` fails for each
-top-level `scripts/*.py` without a `tests/test_<name>.py`. Modules in `scripts/_shared/`
-are not covered by it.
+`test_every_script_has_a_test_file` in `tests/test_hooks_config.py` fails for each script
+without a `tests/test_<name>.py`. Modules in `_shared/` are not covered by it.
 
 To exempt a genuinely test-free script, add its name to `UNTESTED_ON_PURPOSE` in that file
 with a one-line reason.
@@ -112,7 +126,7 @@ suite. **Promote when:** a hermetic bare-remote fixture exists in `conftest.py`.
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
-GUARD="$HOME/projects/infinite-room-labs/agent-ops/scripts/changelog-guard.py"
+GUARD="$PWD/plugins/repo-guards/scripts/changelog-guard.py"  # start in a clone of this repository
 WORK=$(mktemp -d -p /dev/shm changelog-guard.XXXXXX)
 trap 'rm -rf "$WORK"' EXIT
 

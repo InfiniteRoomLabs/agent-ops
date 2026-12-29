@@ -112,16 +112,43 @@ def test_a_name_from_before_the_split_is_unknown(old: str):
     assert old not in KNOWN_NAMES
 
 
-@pytest.mark.parametrize("name", [n for n in PLUGIN_NAMES if n != "agency"])
-def test_the_readme_says_where_each_part_moved(name: str):
-    """In the migration table, a row holds the names and their new prefix."""
-    rows = [
-        line
-        for line in (ROOT / "README.md").read_text(encoding="utf-8").splitlines()
-        if line.startswith("|") and f"`{name}:`" in line
+def readme_section(heading: str) -> str:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    return readme.split(f"\n## {heading}\n", 1)[1].split("\n## ", 1)[0]
+
+
+@pytest.mark.parametrize("name", PLUGIN_NAMES)
+def test_the_readme_lists_every_part(name: str):
+    listed = set(re.findall(r"`/?([\w:-]+)`", readme_section(f"`{name}`")))
+    parts = component_names(PLUGINS[name])
+    if name == "agency":  # its agents have a table of their own, checked below
+        parts = {part for part in parts if ":" not in part}
+    assert parts <= listed
+
+
+def test_the_migration_table_names_the_right_plugin():
+    """A row holds names, the old prefix `agency:`, and the new prefix."""
+    rows = re.findall(r"^\|(.*)\| `agency:` \| `([\w-]+):` \|$", readme_section("Moving from 1.x"), re.M)
+    assert {plugin for _, plugin in rows} == set(PLUGIN_NAMES)
+    wrong = [
+        f"{plugin}:{part}"
+        for names, plugin in rows
+        for part in re.findall(r"`([a-z][\w:-]*)`", names)
+        if f"{plugin}:{part}" not in KNOWN_NAMES
     ]
-    listed = {part for row in rows for part in re.findall(r"`([^`]+)`", row)}
-    assert component_names(PLUGINS[name]) <= listed
+    assert wrong == []
+
+
+def test_the_readme_lists_every_agent():
+    table = readme_section("`agency`").split("| Division | Agents |\n|---|---|\n", 1)[1]
+    table = table.split("\n\n", 1)[0]
+    listed = {
+        f"{division}:{agent}"
+        for row in table.splitlines()
+        for division, *agents in [re.findall(r"`([^`]+)`", row)]
+        for agent in agents
+    }
+    assert listed == {part for part in component_names(PLUGINS["agency"]) if ":" in part}
 
 
 @pytest.mark.parametrize(

@@ -66,6 +66,20 @@ def test_the_python_project_has_no_release_version() -> None:
     assert project["version"] == "0.0.0"
 
 
+@pytest.mark.parametrize("doc", ["README.md", "plugins/irl/skills/project-onboard/SKILL.md"])
+def test_documented_repository_settings(doc: str) -> None:
+    """The block people copy turns on the core and the guards, not the agents."""
+    blocks = re.findall(r"^```json\n(.*?)^```", (ROOT / doc).read_text(encoding="utf-8"), re.M | re.S)
+    settings = [data for data in map(json.loads, blocks) if "enabledPlugins" in data]
+    assert len(settings) == 1
+    marketplace = MARKETPLACE["name"]
+    assert settings[0]["enabledPlugins"] == {
+        f"core@{marketplace}": True,
+        f"repo-guards@{marketplace}": True,
+    }
+    assert list(settings[0]["extraKnownMarketplaces"]) == [marketplace]
+
+
 # -- changelog -----------------------------------------------------------------
 
 

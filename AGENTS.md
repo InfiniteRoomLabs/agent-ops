@@ -10,10 +10,17 @@ The Claude Code marketplace for Infinite Room Labs (open source, MIT) and the
 you are creating, modifying, or reasoning about agent tooling anywhere on this
 machine, start here.
 
-- `agents/{division}/*.md` -- agent definitions (frontmatter: description,
-  model, tools, color, tags + system prompt).
-- `skills/*/SKILL.md`, `commands/*.md`.
-- `CLAUDE.md` -- marketplace conventions, tagging system, plugin structure.
+- `plugins/<name>/` -- the five plugins, each with its own `.claude-plugin/plugin.json`,
+  and `skills/`, `commands/`, `agents/`, `hooks/` and `scripts/` as needed.
+- `CLAUDE.md` -- which plugin holds what, and the rules for all of them.
+
+Claude Code loads the next three files by itself when they apply. Codex does not, so
+read them yourself:
+
+- `.claude/rules/agents.md` -- before you create or change an agent (frontmatter, model
+  tiers, tools, tags).
+- `.claude/rules/release.md` -- before you touch a version, a manifest or `CHANGELOG.md`.
+- `.claude/skills/new-agent/SKILL.md` -- before you add an agent, skill or command.
 
 ## Codex notes
 
