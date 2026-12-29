@@ -46,7 +46,7 @@ plugin; see [Features](#features).
 
 ### Guardrail hooks
 
-The plugin ships Python hooks that enforce repository hygiene while you work. They run on Claude Code's hook events and fail safe, so a malformed payload never blocks you. The one exception is the beads guard: it protects a private database, so a command that mentions `bd` is blocked when the guard cannot run.
+The plugin ships Python hooks that enforce repository hygiene while you work. They run on Claude Code's hook events and fail safe, so a malformed payload never blocks you. The one exception is the beads guard: it protects a private database, so a command that mentions `bd` is blocked when the guard cannot run or cannot read its input.
 
 | Hook | Runs on | Enforces |
 |------|---------|----------|
@@ -60,7 +60,9 @@ The plugin ships Python hooks that enforce repository hygiene while you work. Th
 
 Beyond the table, the suite handles worktree setup and post-compaction recovery. Every hook has tests, and the suite runs in CI.
 
-The git and beads guards cover both the Bash and the PowerShell tool, and a call that does not concern them starts no process. They see what Claude Code recognizes as a `git` command: `/usr/bin/git`, `sudo git`, and a command inside `bash -c "..."` pass unchecked.
+The git and beads guards cover both the Bash and the PowerShell tool. They start for a command that mentions `git` or `bd`, and for one Claude Code cannot fully read, such as a command with `$(...)`; other calls start no process.
+
+They read the text of the command, so they catch mistakes and are not a security boundary. They do not see a command that another program runs (`bash -c "..."`, `cmd /c`, `Start-Process`), `git.exe`, or a quoted subcommand (`git "commit"`), and they judge `(cd <dir> && git commit)` in the session's own directory. When the directory after `git -C` cannot be read from the command, the git guards allow the command and tell Claude that it was not checked.
 
 These hooks use `if` filters (Claude Code 2.1.85), their PowerShell form (2.1.147), and `onFailure` (2.1.295). Run 2.1.295 or later to get all of it.
 
