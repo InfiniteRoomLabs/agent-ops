@@ -123,7 +123,7 @@ To do without the cost policy, leave `core` out. It has no other switch.
 
 | Hook | Runs on | Enforces |
 |---|---|---|
-| changelog-guard | git commit / push | Commits on a protected branch include a `CHANGELOG.md` update |
+| changelog-guard | git commit / push | Commits on a protected branch include a `CHANGELOG.md` update, or one to the file you name instead |
 | version-guard | git commit / tag | The version is the same in all manifests and newer than the last tag, on protected branches |
 | commit-guard | git add / commit | No staged file is build output, a cache, a dependency folder, a log, or named `.env` |
 | format-files | file edit | Lock files are not edited by hand; `.tf` files are formatted |
@@ -137,6 +137,16 @@ To do without the cost policy, leave `core` out. It has no other switch.
 | `/publish-package` | Publish a package to its registry |
 
 Enable this plugin per repository. In a repository on `main` without a `CHANGELOG.md`, changelog-guard writes an example file and blocks the commit, which you do not want everywhere.
+
+If a repository keeps its history in another file, name that file in `.version-guard.yaml` at the root of the repository:
+
+```yaml
+changelog: LOG.md
+```
+
+changelog-guard then asks for that file instead of `CHANGELOG.md`, and never creates it for you.
+
+The guards check what Claude does. **A command you type yourself with `!` is not checked.**
 
 The git guards cover the Bash and the PowerShell tool. They start for a command that mentions `git`, and for one Claude Code cannot fully read, such as a command with `$(...)`; other calls start no process. Input a guard cannot read never blocks you.
 

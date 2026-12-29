@@ -587,3 +587,148 @@ def test_hook_allows_combined_add_commit_on_feature_branch(git_repo: Path) -> No
         cwd=git_repo,
     )
     assert result.returncode == 0, f"feature branch wrongly blocked: {result.stderr}"
+
+
+# -- a repository that keeps its history in another file -----------------------
+
+
+def _name_changelog(repo: Path, config: str) -> None:
+    (repo / ".version-guard.yaml").write_text(config, encoding="utf-8")
+
+
+def _write_and_stage(repo: Path, name: str) -> None:
+    target = repo / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("entry\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", name], check=True, capture_output=True)
+
+
+@pytest.mark.parametrize(
+    "config,name",
+    [
+        ("changelog: LOG.md\n", "LOG.md"),
+        ("changelog: ./docs/LOG.md\n", "docs/LOG.md"),
+        ("changelog: docs\\LOG.md\n", "docs/LOG.md"),
+        # A closing curly quote is not valid in the Windows code page.
+        ('# the \u201clog\u201d\nchangelog: LOG.md\n', "LOG.md"),
+    ],
+    ids=["plain", "dot-slash", "backslash", "non-ascii-comment"],
+)
+def test_commit_with_the_configured_file_staged_is_allowed(
+    git_repo: Path, config: str, name: str
+) -> None:
+    _name_changelog(git_repo, config)
+    _write_and_stage(git_repo, name)
+    allowed, msg = cg.evaluate("main", root=git_repo)
+    assert allowed is True, msg
+    assert name in msg
+
+
+def test_staging_changelog_md_does_not_count_when_another_file_is_configured(
+    git_repo: Path,
+) -> None:
+    _name_changelog(git_repo, "changelog: LOG.md\n")
+    (git_repo / "LOG.md").write_text("entry\n", encoding="utf-8")
+    _write_and_stage(git_repo, "CHANGELOG.md")
+    allowed, msg = cg.evaluate("main", root=git_repo)
+    assert allowed is False
+    assert "without updating LOG.md" in msg
+    assert "CHANGELOG.md" not in msg
+
+
+@pytest.mark.parametrize("name", ["LOG.md", "../LOG.md"])
+def test_a_missing_configured_file_blocks_and_is_not_created(git_repo: Path, name: str) -> None:
+    """The template is a Keep a Changelog file; a repository that names its own
+    file has its own format. Nothing is written, inside the repo or outside."""
+    _name_changelog(git_repo, f"changelog: {name}\n")
+    for allowed, msg in (
+        cg.evaluate("main", root=git_repo),
+        cg.evaluate_push("git push origin main", "main", root=git_repo),
+    ):
+        assert allowed is False
+        assert name in msg
+        assert ".version-guard.yaml" in msg
+    assert not (git_repo / name).exists()
+    assert not (git_repo / "CHANGELOG.md").exists()
+
+
+def test_push_needs_the_configured_file_to_be_tracked(git_repo: Path) -> None:
+    _name_changelog(git_repo, "changelog: LOG.md\n")
+    _commit_changelog(git_repo)
+    (git_repo / "LOG.md").write_text("entry\n", encoding="utf-8")
+    allowed, msg = cg.evaluate_push("git push origin main", "main", root=git_repo)
+    assert allowed is False
+    assert "git add LOG.md" in msg
+
+    _write_and_stage(git_repo, "LOG.md")
+    allowed, msg = cg.evaluate_push("git push origin main", "main", root=git_repo)
+    assert allowed is True, msg
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        "tag_prefix: v\n",
+        "changelog:\n",
+        "changelog: ''\n",
+        "changelog: [LOG.md]\n",
+        "- LOG.md\n",
+        "changelog: : [\n",
+    ],
+    ids=["other-key", "null", "empty", "list", "not-a-mapping", "invalid-yaml"],
+)
+def test_without_a_usable_name_the_guard_asks_for_changelog_md(
+    git_repo: Path, config: str
+) -> None:
+    """A mistake in the config must not switch the guard off."""
+    _name_changelog(git_repo, config)
+    _write_and_stage(git_repo, "LOG.md")
+    allowed, msg = cg.evaluate("main", root=git_repo)
+    assert allowed is False
+    assert "CHANGELOG.md" in msg
+
+
+def test_the_guard_needs_no_packages() -> None:
+    """uv would have to download them on the first run. Without a network that
+    run fails, and a guard that fails lets the commit through."""
+    header = (_SCRIPTS / "changelog-guard.py").read_text(encoding="utf-8").split("# ///")[1]
+    assert "dependencies = []" in header
+
+
+@pytest.mark.parametrize(
+    "line,name",
+    [
+        ("changelog: 'LOG.md'", "LOG.md"),
+        ('changelog: "docs/my log.md"  # ours', "docs/my log.md"),
+        ("changelog: LOG.md # ours", "LOG.md"),
+        ("changelog:   LOG.md   ", "LOG.md"),
+        ("  changelog: LOG.md", "CHANGELOG.md"),
+        ("# changelog: LOG.md", "CHANGELOG.md"),
+        ("old_changelog: LOG.md", "CHANGELOG.md"),
+        ("changelog: ~", "CHANGELOG.md"),
+        ("changelog: |", "CHANGELOG.md"),
+    ],
+)
+def test_changelog_name_reads_the_top_level_key(tmp_path: Path, line: str, name: str) -> None:
+    _name_changelog(tmp_path, f"tag_prefix: v\r\n{line}\r\nstrategy: manifest-only\r\n")
+    assert cg.changelog_name(tmp_path) == name
+
+
+def test_hook_reads_the_file_name_from_the_repo_it_judges(git_repo: Path, tmp_path: Path) -> None:
+    """End to end, as uv starts it. The session repo names no file; the repo
+    that the commit lands in does."""
+    other = tmp_path / "other"
+    other.mkdir()
+    subprocess.run(
+        ["git", "-C", str(other), "init", "-b", "main"], check=True, capture_output=True
+    )
+    _name_changelog(other, "changelog: LOG.md\n")
+    commit = f'git -C "{other}" commit -m x'
+
+    blocked = _run_hook_in(git_repo, commit)
+    assert blocked.returncode == 2, blocked.stderr
+    assert "LOG.md" in blocked.stderr
+
+    _write_and_stage(other, "LOG.md")
+    allowed = _run_hook_in(git_repo, commit)
+    assert allowed.returncode == 0, allowed.stderr

@@ -76,6 +76,7 @@ Claude Code now does most of this itself. Use instead:
 - `irl`: a temporary dispatch log. It records the date, the agent type and whether `model` was set for each Agent call, in the plugin's data directory, and nothing else. `dispatch_log.py summary` prints the counts.
 - `workbench` and `agency`: eval cases for `claude plugin eval`.
 - The git and beads guards now also check commands run with the PowerShell tool.
+- `changelog-guard` can ask for another file than `CHANGELOG.md`: put `changelog: LOG.md` in the repository's `.version-guard.yaml`. The key was accepted before, but nothing read it.
 - `tools/set_version.py` writes one version into all five manifests, and `.version-guard.yaml` lists them.
 - CI runs `claude plugin validate --strict` on the marketplace file and on each plugin, with a pinned Claude Code version.
 - Tests for the plugins as a whole. They check every `hooks.json` (launch form, quoting, which tool calls start each hook, and that each script exists), testing standard S1 (every script has a test file), that no plugin refers to a file outside its folder, that `core` contains no Python, that the versions agree and have a changelog heading, and that links and full names resolve.

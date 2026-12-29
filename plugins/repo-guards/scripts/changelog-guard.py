@@ -11,6 +11,9 @@ Usage:
 The hook guards two events on protected branches (main/master/release/*):
   * git commit -- requires CHANGELOG.md be staged in the commit.
   * git push   -- requires CHANGELOG.md exist as a tracked file in the repo.
+
+A repository that keeps its history in another file names it in its
+.version-guard.yaml, for example `changelog: LOG.md`.
 """
 
 from __future__ import annotations
@@ -40,12 +43,37 @@ PROTECTED_BRANCHES = re.compile(PROTECTED_BRANCHES_DEFAULT)
 
 TEMPLATE_PATH = Path(__file__).parent / "templates" / "CHANGELOG.template.md"
 
+DEFAULT_CHANGELOG = "CHANGELOG.md"
+CONFIG_NAME = ".version-guard.yaml"
+
+# The top-level `changelog: <path>` line of the config, quoted or not. Read
+# without a YAML library: uv would have to download one on the first run, and
+# without a network the guard would then not run at all.
+CHANGELOG_KEY_RE = re.compile(
+    r"""^changelog:[ \t]+(['"]?)([\w./\\][\w./\\ -]*?)\1[ \t]*(?:\#.*)?$""", re.MULTILINE
+)
+
 
 # -- Shared logic --
 
 
-def changelog_is_staged(root: Path | None = None) -> bool:
-    return "CHANGELOG.md" in get_staged_files(root)
+def changelog_name(root: Path) -> str:
+    """The file a commit in `root` must update, as git spells its path.
+
+    A config without a usable name means CHANGELOG.md: a mistake there must not
+    switch the guard off."""
+    try:
+        config = (root / CONFIG_NAME).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return DEFAULT_CHANGELOG
+    match = CHANGELOG_KEY_RE.search(config)
+    if not match:
+        return DEFAULT_CHANGELOG
+    return match.group(2).replace("\\", "/").removeprefix("./")
+
+
+def changelog_is_staged(root: Path | None = None, name: str = DEFAULT_CHANGELOG) -> bool:
+    return name in get_staged_files(root)
 
 
 def render_template(today: str | None = None) -> str:
@@ -66,17 +94,28 @@ def evaluate(branch: str, root: Path | None = None) -> tuple[bool, str]:
 
     Side effect: when CHANGELOG.md does not exist on a protected branch, an
     example template is generated at the repo root before the blocking
-    message is returned, so the agent has a starting point to edit.
+    message is returned, so the agent has a starting point to edit. A file
+    that the repository named itself is never generated: its format is its own.
     """
     if not PROTECTED_BRANCHES.match(branch):
         return True, f"Branch '{branch}' is not protected. No CHANGELOG requirement."
 
     root = root or get_repo_root()
+    name = changelog_name(root)
 
-    if changelog_is_staged(root):
-        return True, f"CHANGELOG.md is staged. Good to go on '{branch}'."
+    if changelog_is_staged(root, name):
+        return True, f"{name} is staged. Good to go on '{branch}'."
 
-    changelog = root / "CHANGELOG.md"
+    changelog = root / name
+
+    if not changelog.exists() and name != DEFAULT_CHANGELOG:
+        return (
+            False,
+            f"BLOCKED: Committing to '{branch}' without {name}.\n\n"
+            f"{CONFIG_NAME} names {name} as this repository's changelog, but the file\n"
+            "does not exist. Create it with an entry for this commit and stage it, or\n"
+            f"correct `changelog` in {CONFIG_NAME}.",
+        )
 
     if not changelog.exists():
         generate_changelog(changelog)
@@ -103,8 +142,8 @@ def evaluate(branch: str, root: Path | None = None) -> tuple[bool, str]:
 
     return (
         False,
-        f"BLOCKED: Committing to '{branch}' without updating CHANGELOG.md.\n\n"
-        "Update CHANGELOG.md and stage it before committing on release or main branches.\n"
+        f"BLOCKED: Committing to '{branch}' without updating {name}.\n\n"
+        f"Update {name} and stage it before committing on release or main branches.\n"
         "If this is intentional, unstage and recommit from a feature branch.",
     )
 
@@ -112,10 +151,10 @@ def evaluate(branch: str, root: Path | None = None) -> tuple[bool, str]:
 # -- Push-time logic --
 
 
-def changelog_tracked(root: Path | None = None) -> bool:
-    """True if CHANGELOG.md is tracked by git (committed, not just on disk)."""
+def changelog_tracked(root: Path | None = None, name: str = DEFAULT_CHANGELOG) -> bool:
+    """True if the changelog is tracked by git (committed, not just on disk)."""
     result = subprocess.run(
-        ["git", "ls-files", "--error-unmatch", "CHANGELOG.md"],
+        ["git", "ls-files", "--error-unmatch", "--", name],
         capture_output=True,
         text=True,
         cwd=root,
@@ -215,11 +254,14 @@ def evaluate_push(
     if not protected:
         return True, "Push targets no protected branch. No CHANGELOG requirement."
 
-    if changelog_tracked(root):
-        return True, f"CHANGELOG.md is tracked. Good to push to {protected}."
+    name = changelog_name(root)
+    if changelog_tracked(root, name):
+        return True, f"{name} is tracked. Good to push to {protected}."
 
-    changelog = root / "CHANGELOG.md"
-    if not changelog.exists():
+    changelog = root / name
+    if not changelog.exists() and name != DEFAULT_CHANGELOG:
+        hint = f"{CONFIG_NAME} names {name}, but it does not exist. Create it, then commit it:\n"
+    elif not changelog.exists():
         generate_changelog(changelog)
         hint = (
             f"No CHANGELOG.md existed, so an EXAMPLE template was generated at:\n"
@@ -228,14 +270,14 @@ def evaluate_push(
             "then commit it:\n"
         )
     else:
-        hint = "CHANGELOG.md exists on disk but is not committed. Commit it:\n"
+        hint = f"{name} exists on disk but is not committed. Commit it:\n"
 
     return (
         False,
-        f"BLOCKED: Pushing to protected branch {protected} but no CHANGELOG.md is\n"
+        f"BLOCKED: Pushing to protected branch {protected} but no {name} is\n"
         f"tracked in the repo.\n\n"
         f"{hint}"
-        "  1. git add CHANGELOG.md\n"
+        f"  1. git add {name}\n"
         '  2. git commit -m "docs: add changelog"\n'
         "  3. re-run your push\n\n"
         "A generated-but-uncommitted file does NOT unblock the push -- it must be\n"
