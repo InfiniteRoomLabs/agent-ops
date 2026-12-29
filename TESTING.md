@@ -14,9 +14,10 @@ uv run pytest tests/test_changelog_guard.py -q  # one file
 ```
 
 Config lives in `pyproject.toml`: `testpaths = ["tests"]`, `pythonpath = ["scripts"]`,
-and the dev dependency group pins `pytest>=8`. No CI job runs pytest today (only
-`.github/workflows/auto-tag.yml`), so run it locally before committing. (Adding a pytest
-CI gate is a future follow-up.)
+and the dev dependency group pins `pytest>=8`. `.github/workflows/test.yml` runs the suite
+on every pull request and on pushes to `main`. It also runs `claude plugin validate .`
+with a pinned Claude Code version; run that locally after changing a manifest or
+`hooks/hooks.json`.
 
 ## Layout & conventions
 
@@ -35,13 +36,13 @@ CI gate is a future follow-up.)
 - Shared fixtures live in `tests/conftest.py`: `git_repo` (inits a repo on `main` with an
   initial commit), `tagged_repo` (adds `v1.0.0`), `repo_with_manifest` (adds a
   `package.json`).
-- Renaming a script: rename its test in the same commit. The coverage guard skips renames
-  (it won't demand a brand-new test), but the suite will fail loudly on the stale import
-  if you forget.
+- Renaming a script: rename its test in the same commit. Standard S1 fails otherwise.
+- `tests/test_hooks_config.py` checks `hooks/hooks.json` itself: how each hook is
+  launched, which tool calls start it, and that every script it names exists.
 
 ## Testing hook entrypoints
 
-PreToolUse hooks read a JSON payload on stdin:
+PreToolUse hooks read a JSON payload on stdin. `tool_name` is `Bash` or `PowerShell`:
 
 ```json
 {"tool_name": "Bash", "tool_input": {"command": "<the command>"}}
@@ -55,40 +56,40 @@ echo '{"tool_name":"Bash","tool_input":{"command":"git push origin main"}}' \
   | uv run scripts/changelog-guard.py hook
 ```
 
+Claude never sees the stderr of a hook that exits `0`. Advice on an allowed call goes to
+stdout as one JSON object, printed with `print_context` from `scripts/_shared/hook_io.py`;
+assert on the parsed object. Read payloads with that module's `read_stdin` or
+`read_shell_call`, which decode UTF-8 on every platform.
+
 ## Testing standards
 
-The bar for code in `scripts/`. S1 is machine-enforced (see below); the rest are enforced
-in review.
+The bar for code in `scripts/`. S1 is a test in the suite (see below); the rest are
+enforced in review.
 
-- **S1 - Coverage.** Every newly-added top-level `scripts/*.py` ships with its
-  `tests/test_<name>.py` in the same change. Enforced by `scripts/test-coverage-guard.py`.
-  S1 enforces *existence*, not quality -- a stub test passes the guard but fails S2-S4 in
+- **S1 - Coverage.** Every top-level `scripts/*.py` has its `tests/test_<name>.py`.
+  S1 enforces *existence*, not quality -- a stub test passes it but fails S2-S4 in
   review.
 - **S2 - Pure core, thin adapter.** Put logic in functions that return data or
-  `(bool, str)` (e.g. `evaluate`, `evaluate_push`, `expected_test_path`). Keep the Typer
-  commands (`hook`, `check`) as thin wrappers. Test the core directly.
+  `(bool, str)` (e.g. `evaluate`, `evaluate_push`). Keep the commands (`hook`, `check`) as
+  thin wrappers. Test the core directly.
 - **S3 - Hook exit-code contract.** `0` allows, `2` blocks, the block message goes to
   stderr. Test both paths.
 - **S4 - Hermetic & deterministic.** Automated tests do no network, use no real remote,
   and never depend on the current working directory or the wall clock. Pass `root=`,
-  inject `today=`, inject collaborator functions (e.g. `evaluate(..., present=...)`).
+  inject `today=`, inject collaborator functions (e.g. the `runner` of
+  `irl_beads.cmd_init`).
   Anything that needs a network or a real remote belongs in Manual Tests below.
 - **S5 - Manual tests are tracked debt.** Each manual entry names what blocks its
   automation and the trigger that would let it become a pytest case.
 
 ### How S1 enforcement works (and how to opt out)
 
-`scripts/test-coverage-guard.py` runs on `git commit` (PreToolUse). It inspects the
-staged tree, finds files added (status `A`) under top-level `scripts/`, and blocks the
-commit if any lacks its `tests/test_<name>.py` (tracked or staged in the same commit).
-Renames and modifications are ignored, as are `scripts/_shared/`, dunder files, and
-anything in the `EXEMPT` set.
+`test_every_script_has_a_test_file` in `tests/test_hooks_config.py` fails for each
+top-level `scripts/*.py` without a `tests/test_<name>.py`. Modules in `scripts/_shared/`
+are not covered by it.
 
-The guard only enforces in repos that have opted in by having a `tests/` directory at the
-root. Repos that merely carry a `scripts/` dir (and the agency plugin) are left alone.
-
-To exempt a genuinely test-free script, add its basename to `EXEMPT` in
-`scripts/test-coverage-guard.py` with a one-line reason.
+To exempt a genuinely test-free script, add its name to `UNTESTED_ON_PURPOSE` in that file
+with a one-line reason.
 
 ## Manual tests
 

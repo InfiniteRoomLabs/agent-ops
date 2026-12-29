@@ -12,3 +12,16 @@ jobs:
       - uses: astral-sh/setup-uv@v4
       - name: Run test suite
         run: uv run pytest -q
+
+  validate-plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Pinned: a new release can add checks that fail without a change here.
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.358
+      - name: Validate the plugin and marketplace manifests
+        run: claude plugin validate .

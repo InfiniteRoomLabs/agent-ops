@@ -7,8 +7,8 @@ It packages the agents, skills, commands, and enforcement hooks Infinite Room La
 ## Quick Start
 
 ```bash
-# Install
-/plugin install agency@infinite-room-labs
+# Install, in a Claude Code session (2.1.275 or later)
+/plugin install agency --marketplace InfiniteRoomLabs/agent-ops
 
 # Find an agent, skill, or command by keyword or tag
 /find-agent security review
@@ -19,6 +19,20 @@ It packages the agents, skills, commands, and enforcement hooks Infinite Room La
 # Run a workflow skill
 /code-review <PR URL or diff>
 ```
+
+On an older Claude Code, install in two steps:
+
+```bash
+/plugin marketplace add InfiniteRoomLabs/agent-ops
+/plugin install agency@infinite-room-labs
+```
+
+A repository that only lists the plugin under `enabledPlugins` in its
+`.claude/settings.json` does not install it. Run
+`claude plugin install agency@infinite-room-labs --scope project` once in each
+clone, or `--scope user` once for all your projects.
+
+The hooks need [`uv`](https://docs.astral.sh/uv/) on your `PATH`.
 
 Experimental: `/nexus`, `/nexus-sprint`, and `/nexus-micro` coordinate multiple
 agents across a project. They work today but are the least settled part of the
@@ -32,18 +46,23 @@ plugin; see [Features](#features).
 
 ### Guardrail hooks
 
-The plugin ships Python hooks that enforce repository hygiene while you work. They run on Claude Code's hook events and fail safe, so a malformed payload never blocks you.
+The plugin ships Python hooks that enforce repository hygiene while you work. They run on Claude Code's hook events and fail safe, so a malformed payload never blocks you. The one exception is the beads guard: it protects a private database, so a command that mentions `bd` is blocked when the guard cannot run.
 
 | Hook | Runs on | Enforces |
 |------|---------|----------|
-| version-guard | commit | semver stays consistent across manifests, tags, and CHANGELOG on protected branches |
-| changelog-guard | commit | protected-branch commits include a CHANGELOG update |
+| version-guard | git commit / tag | semver stays consistent across manifests, tags, and CHANGELOG on protected branches |
+| changelog-guard | git commit / push | protected-branch commits include a CHANGELOG update |
 | commit-guard | git add / commit | staged files don't match gitignored or secret patterns |
+| beads guard | `bd` commands | a project's private issue database is not pushed or exported into the repository |
+| format-files | file edit | lock files are not edited by hand; `.tf` files are formatted |
 | config-tamper-guard | settings change | protected settings stay append-only; silent weakening is blocked |
-| test-coverage-guard | commit | a new `scripts/*.py` ships with its `tests/test_*.py` |
-| teammate-gate | subagent finish | subagent output passes encoding, env-file, and agent-directory checks |
+| teammate-gate | teammate goes idle | Markdown the teammate wrote has no smart quotes or other encoding artifacts |
 
-Beyond the table, the suite handles UTF-8 validation, worktree setup, post-compaction recovery, and release auto-tagging. Every hook has tests, and the suite runs in CI.
+Beyond the table, the suite handles worktree setup and post-compaction recovery. Every hook has tests, and the suite runs in CI.
+
+The git and beads guards cover both the Bash and the PowerShell tool, and a call that does not concern them starts no process. They see what Claude Code recognizes as a `git` command: `/usr/bin/git`, `sudo git`, and a command inside `bash -c "..."` pass unchecked.
+
+These hooks use `if` filters (Claude Code 2.1.85), their PowerShell form (2.1.147), and `onFailure` (2.1.295). Run 2.1.295 or later to get all of it.
 
 ### Workflow skills and commands
 
