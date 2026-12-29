@@ -640,6 +640,8 @@ def test_hook_semicolon_hop_also_judges_session_repo(
         ("conventional", ["2.0.0-rc.1"], "feat: x", "2.0.0-rc.2", True),
         ("conventional", ["2.0.0-rc.1"], "feat: x", "2.0.0", True),
         ("conventional", ["2.0.0-rc.1"], "feat: x", "2.0.0-rc.1", False),
+        # Nothing calls for a new version, but this one is older than the tag.
+        ("conventional", ["2.0.0-rc.2"], "chore: x", "2.0.0-rc.1", False),
     ],
 )
 def test_release_commit_with_a_pre_release_version(

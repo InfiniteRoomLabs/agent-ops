@@ -349,10 +349,11 @@ def evaluate(
                 )
 
             # 2.0.0-rc.1 sorts below 2.0.0 but is a release on the way to it, so
-            # it is high enough, unless that candidate is already tagged.
+            # it is high enough, unless that candidate or a later one is tagged.
             if (
                 manifest_ver.finalize_version() < computed
-                or manifest_ver <= latest_tag < computed
+                or manifest_ver < latest_tag
+                or manifest_ver == latest_tag < computed
             ):
                 return EvalResult(
                     allowed=False,
